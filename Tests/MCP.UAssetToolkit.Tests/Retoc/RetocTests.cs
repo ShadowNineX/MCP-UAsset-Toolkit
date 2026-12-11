@@ -163,6 +163,21 @@ public class RetocTests
         finally { await cancellation.CancelAsync(); }
     }
 
+    [Theory]
+    [InlineData(65535, false)]
+    [InlineData(65536, false)]
+    [InlineData(65537, true)]
+    public async Task ProcessOutputReportsTruncationOnlyWhenCharactersWereDiscarded(int length, bool truncated)
+    {
+        var input = new string('x', length);
+        using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(input));
+        using var reader = new StreamReader(stream);
+
+        var output = await RetocService.ReadCappedAsync(reader, TestContext.Current.CancellationToken);
+
+        Assert.Equal(input[..Math.Min(length, 65536)] + (truncated ? "\n[output truncated]" : string.Empty), output);
+    }
+
     private static void RequireRetocOnPath()
     {
         var executable = OperatingSystem.IsWindows() ? "retoc.exe" : "retoc";

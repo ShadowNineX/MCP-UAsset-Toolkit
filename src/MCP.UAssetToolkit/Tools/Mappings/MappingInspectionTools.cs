@@ -2,7 +2,9 @@ using System.ComponentModel;
 using MCP_UAsset_Toolkit.Source.Services;
 using MCP_UAsset_Toolkit.Source.Tools.Common;
 using ModelContextProtocol.Server;
+using Newtonsoft.Json;
 using UAssetAPI.Unversioned;
+using static MCP_UAsset_Toolkit.Source.Services.MappingQueryService;
 
 namespace MCP_UAsset_Toolkit.Source.Tools;
 
@@ -27,16 +29,16 @@ public static class MappingInspectionTools
         {
             var mappings = GetMappings(mappingsPath);
             var schema = mappings.GetSchemaFromName(schemaName, modulePath: modulePath);
-            var properties = mappings.GetAllProperties(schemaName, modulePath).Select(property => new
+            var page = AssetSearch.Search(mappings.GetAllProperties(schemaName, modulePath), "", property => [property.Name], offset, limit);
+            var properties = page.Matches.Select(property => new
             {
                 name = property.Name, schemaIndex = property.SchemaIndex, arrayIndex = property.ArrayIndex,
                 arraySize = property.ArraySize, flags = property.PropertyFlags.ToString(),
                 type = property.PropertyData?.Type.ToString(),
-                typeDetails = Newtonsoft.Json.Linq.JToken.Parse(Newtonsoft.Json.JsonConvert.SerializeObject(property.PropertyData)).ToString()
+                typeDetails = JsonConvert.SerializeObject(property.PropertyData, Formatting.Indented)
             });
-            var page = AssetSearch.Search(properties, "", property => [property.name], offset, limit);
             return ToolHelpers.FormatSuccess(new { name = schema.Name, superType = schema.SuperType, modulePath = schema.ModulePath,
-                count = page.Matches.Count, totalCount = page.TotalCount, offset, limit, hasMore = page.HasMore, properties = page.Matches });
+                count = page.Matches.Count, totalCount = page.TotalCount, offset, limit, hasMore = page.HasMore, properties });
         });
     }
 
@@ -47,11 +49,24 @@ public static class MappingInspectionTools
         {
             var mappings = GetMappings(mappingsPath);
             var path = Path.GetFullPath(outputPath);
+            if (string.Equals(path, mappings.FilePath, StringComparison.OrdinalIgnoreCase))
+                throw new IOException("Choose a diagnostic output path different from the source mappings.");
+            if (!overwrite && File.Exists(path)) throw new IOException("Output already exists; choose a new path or set overwrite=true.");
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            using var stream = new FileStream(path, overwrite ? FileMode.Create : FileMode.CreateNew, FileAccess.Write);
-            using var writer = new StreamWriter(stream);
-            writer.Write(mappings.SerializeJSON(Newtonsoft.Json.Formatting.Indented));
-            return ToolHelpers.FormatSuccess(new { outputPath = path });
+            var temporary = $"{path}.{Guid.NewGuid():N}.tmp";
+            try
+            {
+                // UsmapSchema and UsmapEnum now have Parent links back to the owning mappings.
+                var serializer = new JsonSerializer { Formatting = Formatting.Indented, ReferenceLoopHandling = ReferenceLoopHandling.Ignore };
+                using (var writer = File.CreateText(temporary))
+                    serializer.Serialize(writer, mappings);
+                File.Move(temporary, path, overwrite);
+                return ToolHelpers.FormatSuccess(new { outputPath = path });
+            }
+            finally
+            {
+                File.Delete(temporary);
+            }
         });
     }
 
@@ -82,7 +97,4 @@ public static class MappingInspectionTools
         });
     }
 
-    private static Usmap GetMappings(string? path) => string.IsNullOrWhiteSpace(path)
-        ? MappingService.GetGlobalMappings() ?? throw new InvalidOperationException("No mappings are loaded. Supply mappingsPath or call load_mappings first.")
-        : MappingService.GetOrLoadMappings(path);
 }

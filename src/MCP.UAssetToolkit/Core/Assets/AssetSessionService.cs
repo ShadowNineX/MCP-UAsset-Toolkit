@@ -43,27 +43,22 @@ public static class AssetSessionService
             var engineVersion = engineVersionOverride
                 ?? existingSession?.EngineVersion
                 ?? (EngineVersionService.IsVersionSet ? EngineVersionService.GetVersionOrThrow() : EngineVersion.UNKNOWN);
-            mappingsPath ??= existingSession?.MappingsPath;
+            mappingsPath = string.IsNullOrEmpty(mappingsPath)
+                ? existingSession?.MappingsPath ?? MappingService.GlobalMappingsPath
+                : Path.GetFullPath(mappingsPath);
+            var mappings = mappingsPath is null ? null : MappingService.GetOrLoadMappings(mappingsPath);
 
-            Usmap? mappings = null;
-            if (!string.IsNullOrEmpty(mappingsPath))
-            {
-                mappings = MappingService.GetOrLoadMappings(mappingsPath);
-            }
-            else
-            {
-                mappings = MappingService.GetGlobalMappings();
-            }
-
-            var asset = LoadAsset(fullPath, engineVersion, mappings, existingSession?.Asset, options);
-            var session = new AssetSession(fullPath, asset, engineVersion, mappingsPath);
+            var readOptions = (existingSession?.ReadOptions ?? new ExportReadOptions()).Apply(options);
+            var asset = LoadAsset(fullPath, engineVersion, mappings, existingSession?.Asset, options, readOptions);
+            var session = new AssetSession(fullPath, asset, engineVersion, mappingsPath) { ReadOptions = readOptions };
 
             Sessions[fullPath] = session;
             return session;
         }
     }
 
-    private static UAsset LoadAsset(string path, EngineVersion version, Usmap? mappings, UAsset? previous, AssetLoadOptions? options)
+    private static UAsset LoadAsset(string path, EngineVersion version, Usmap? mappings, UAsset? previous,
+        AssetLoadOptions? options, ExportReadOptions readOptions)
     {
         var flags = options?.CustomSerializationFlags == null ? previous?.CustomSerializationFlags ?? CustomSerializationFlags.None
             : Enum.Parse<CustomSerializationFlags>(options.CustomSerializationFlags, true);
@@ -77,8 +72,11 @@ public static class AssetSessionService
             asset.ArrayStructTypeOverride = new(previous.ArrayStructTypeOverride);
         }
         ApplyStructOverrides(asset, options);
-        using var reader = asset.PathToReader(path);
-        asset.Read(reader);
+        using var reader = asset.PathToReader(path, readOptions.LoadUexp);
+        asset.Read(reader, readOptions.Skip, readOptions.Force);
+        if (readOptions.Skip?.Any(i => i >= asset.Exports.Count) == true ||
+            readOptions.Force?.Any(i => i >= asset.Exports.Count) == true)
+            throw new ArgumentException($"Export index exceeds the asset's {asset.Exports.Count} exports.");
         return asset;
     }
 
@@ -91,6 +89,19 @@ public static class AssetSessionService
         }
         foreach (var pair in options?.ArrayStructTypes ?? [])
             asset.ArrayStructTypeOverride[pair.Key] = new FString(pair.Value);
+    }
+
+    internal static UAsset ImportJson(string fullPath, string json, bool saveToDisk)
+    {
+        lock (SessionLock)
+        {
+            EnsureCanDiscard(GetSession(fullPath), discardChanges: false);
+            var asset = UAsset.DeserializeJson(json);
+            asset.FilePath = fullPath;
+            if (saveToDisk) WriteAsset(asset, fullPath);
+            RegisterSession(fullPath, asset, isDirty: !saveToDisk);
+            return asset;
+        }
     }
 
     public static AssetSession RegisterSession(string filePath, UAsset asset, EngineVersion? engineVersion = null, string? mappingsPath = null, bool isDirty = false)
@@ -135,27 +146,26 @@ public static class AssetSessionService
             var session = GetOrLoadSession(filePath);
             var savePath = string.IsNullOrWhiteSpace(outputPath) ? session.FilePath : Path.GetFullPath(outputPath);
 
-            var directory = Path.GetDirectoryName(savePath);
-            if (!string.IsNullOrEmpty(directory))
-            {
-                Directory.CreateDirectory(directory);
-            }
-
-            AssetNamePreparation.Prepare(session.Asset);
-            UAssetContext.WithNameRepair(session.Asset, () =>
-            {
-                session.Asset.Write(savePath);
-                return true;
-            });
-
-            if (string.Equals(savePath, session.FilePath, StringComparison.OrdinalIgnoreCase))
-            {
-                session.IsDirty = false;
-            }
+            var saveAs = !string.Equals(savePath, session.FilePath, StringComparison.OrdinalIgnoreCase);
+            if (saveAs) EnsureCanDiscard(GetSession(savePath), discardChanges: false);
+            WriteAsset(session.Asset, savePath);
+            if (saveAs) Sessions.TryRemove(savePath, out _);
+            else session.IsDirty = false;
 
             var fileInfo = new FileInfo(savePath);
             return (true, savePath, fileInfo.Length);
         }
+    }
+
+    private static void WriteAsset(UAsset asset, string savePath)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(savePath)!);
+        AssetNamePreparation.Prepare(asset);
+        UAssetContext.WithNameRepair(asset, () =>
+        {
+            asset.Write(savePath);
+            return true;
+        });
     }
 
     public static AssetSession ReloadSession(string filePath, bool discardChanges = false) =>

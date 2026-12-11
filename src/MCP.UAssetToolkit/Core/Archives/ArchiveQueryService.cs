@@ -145,14 +145,14 @@ public static class ArchiveQueryService
         return file;
     }
 
-    private static GameFile RequirePackageFile(ArchiveSession session, string virtualPath)
+    internal static GameFile RequirePackageFile(ArchiveSession session, string virtualPath)
     {
         var file = RequireFile(session, virtualPath);
         if (!file.IsUePackage) throw new InvalidOperationException($"Virtual file '{file.Path}' is not an Unreal package.");
         return file;
     }
 
-    private static void ValidatePage(int offset, int limit)
+    internal static void ValidatePage(int offset, int limit)
     {
         if (offset < 0) throw new ArgumentOutOfRangeException(nameof(offset));
         if (limit is < 1 or > MaxLimit) throw new ArgumentOutOfRangeException(nameof(limit), $"limit must be between 1 and {MaxLimit}.");

@@ -357,7 +357,7 @@ public static class AssetDocumentService
         return new DocumentPatch(session.FilePath, pointer, operation, jsonLength);
     }
 
-    private static JsonNode ParseSerializedAsset(UAsset asset)
+    internal static JsonNode ParseSerializedAsset(UAsset asset)
     {
         return JsonNode.Parse(UAssetContext.Serialize(asset)) ?? throw new InvalidOperationException("UAssetAPI produced an empty JSON document.");
     }
@@ -384,7 +384,7 @@ public static class AssetDocumentService
         }
     }
 
-    private static string[] ParsePointer(string pointer)
+    internal static string[] ParsePointer(string pointer)
     {
         if (pointer is null) throw new ArgumentNullException(nameof(pointer));
         if (pointer.Length == 0) return [];
@@ -430,7 +430,7 @@ public static class AssetDocumentService
         }
     }
 
-    private static JsonNode? Resolve(JsonNode root, IReadOnlyList<string> tokens, string pointer)
+    internal static JsonNode? Resolve(JsonNode root, IReadOnlyList<string> tokens, string pointer)
     {
         JsonNode? current = root;
         foreach (var token in tokens)

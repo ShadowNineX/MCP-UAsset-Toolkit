@@ -86,6 +86,18 @@ public sealed class ArchiveTests : IDisposable
     }
 
     [Fact]
+    public void EnsureUnderRoot_UsesPlatformPathCaseRules()
+    {
+        var root = Path.Combine(directory, "root");
+        var relative = Path.Combine("..", "ROOT", "file.bin");
+
+        if (OperatingSystem.IsWindows())
+            Assert.Equal(Path.GetFullPath(Path.Combine(root, relative)), ArchiveService.EnsureUnderRoot(root, relative));
+        else
+            Assert.Throws<ArgumentException>(() => ArchiveService.EnsureUnderRoot(root, relative));
+    }
+
+    [Fact]
     public void Extract_RefusesExistingTargetsWithoutWritingAnything()
     {
         File.WriteAllBytes(Path.Combine(directory, PayloadAssetName), [4, 5, 6]);

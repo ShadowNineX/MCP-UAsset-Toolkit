@@ -1,12 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <IsPackable>false</IsPackable>
     <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="xunit.v3.mtp-v2" Version="4.0.0" />
+    <PackageReference Include="xunit.v3.mtp-v2" />
     <ProjectReference Include="../../src/MCP.UAssetToolkit/MCP.UAssetToolkit.csproj" />
     <ProjectReference Include="../../UAssetAPI/UAssetAPI/UAssetAPI.csproj" />
   </ItemGroup>
@@ -14,6 +14,8 @@
     <None Include="../../UAssetAPI/UAssetAPI.Tests/TestAssets/TestEditorAssets/TestSoundClass.uasset" Link="Fixtures/TestSoundClass.uasset" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../UAssetAPI/UAssetAPI.Tests/TestAssets/TestManyAssets/Bloodstained/PB_DT_RandomizerRoomCheck.uasset" Link="Fixtures/DataTable.uasset" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../UAssetAPI/UAssetAPI.Tests/TestAssets/TestUE5_4/BlankGame/BlankGame_Dumper-7.usmap" Link="Fixtures/Test.usmap" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../UAssetAPI/UAssetAPI.Tests/TestAssets/TestManyAssets/Clay/Clay.usmap" Link="Fixtures/Clay.usmap" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../UAssetAPI/UAssetAPI.Tests/TestAssets/TestManyAssets/Clay/Engine/Content/EngineResources/WhiteSquareTexture.*;../../UAssetAPI/UAssetAPI.Tests/TestAssets/TestManyAssets/Clay/Engine/Content/BasicShapes/Cube.*" Link="Fixtures/Media/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../docs/TOOLS.md" Link="Fixtures/TOOLS.md" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

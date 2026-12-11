@@ -1,6 +1,15 @@
 <Project>
   <!-- Keep the upstream submodule pristine while updating its compression dependency. -->
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'UAssetAPI'">
-    <PackageReference Update="ZstdSharp.Port" Version="0.8.8" />
+    <PackageReference Update="ZstdSharp.Port" Version="0.9.1" />
   </ItemGroup>
+
+  <!-- CUE4Parse ships the native DLL under lib/. Keep it in the runtime output
+       without passing it to the compiler as a managed assembly. -->
+  <Target Name="ClassifyCue4ParseNativeLibrary" AfterTargets="ResolvePackageAssets"
+          Condition="'$(MSBuildProjectName)' == 'MCP.UAssetToolkit' Or '$(MSBuildProjectName)' == 'MCP.UAssetToolkit.Tests'">
+    <ItemGroup>
+      <ResolvedCompileFileDefinitions Remove="@(ResolvedCompileFileDefinitions->WithMetadataValue('Filename', 'CUE4Parse-Natives'))" />
+    </ItemGroup>
+  </Target>
 </Project>

@@ -19,7 +19,7 @@ public static class RetocWorkflowService
         {
             var result = await RetocService.RunInDirectoryAsync(options?.RetocPath, RetocService.BuildArguments(options, "manifest", input), options?.AesKey, RetocService.ValidateTimeout(options), cancellationToken, stage);
             cancellationToken.ThrowIfCancellationRequested();
-            EnsureSuccess(result, "manifest", stage);
+            RetocService.EnsureSuccess(result, "manifest", stage);
             var manifestPath = Path.Combine(stage, "pakstore.json");
             EnsureExpectedFiles([manifestPath]);
             var (manifestJson, truncated) = await ReadCappedAsync(manifestPath, cancellationToken);
@@ -115,7 +115,7 @@ public static class RetocWorkflowService
             var arguments = RetocService.BuildArguments(options, action, commandPaths);
             var result = await RetocService.RunAsync(options?.RetocPath, arguments, options?.AesKey, RetocService.ValidateTimeout(options), cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
-            EnsureSuccess(result, action, stage);
+            RetocService.EnsureSuccess(result, action, stage);
             if (outputIsDirectory) EnsureExpectedDirectory(stagedPrimary); else EnsureExpectedFiles(stagedOutputs);
             cancellationToken.ThrowIfCancellationRequested();
             Publish(stagedOutputs.Zip(finalOutputs, static (source, destination) => new OutputTransfer(source, destination)));
@@ -216,13 +216,6 @@ public static class RetocWorkflowService
     private static void EnsureExpectedDirectory(string path)
     {
         if (!Directory.Exists(path)) throw new InvalidOperationException($"retoc completed without the expected output directory: {path}");
-    }
-
-    private static void EnsureSuccess(RetocCommandResult result, string action, string stage)
-    {
-        if (result.LaunchFailed) throw new InvalidOperationException($"retoc could not start. Download it from {RetocService.ReleasesUrl}. {result.StandardError}");
-        if (result.TimedOut) throw new TimeoutException($"retoc {action} exceeded its configured timeout. {result.StandardError} Partial outputs were retained in '{stage}'.");
-        if (result.ExitCode != 0) throw new InvalidOperationException($"retoc {action} failed with exit code {result.ExitCode}. Partial outputs were retained in '{stage}'. {result.StandardError}");
     }
 
     private static void Publish(IEnumerable<OutputTransfer> transfers)

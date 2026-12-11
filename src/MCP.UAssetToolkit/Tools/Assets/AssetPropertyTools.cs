@@ -81,24 +81,26 @@ public static class AssetPropertyTools
                 return ToolHelpers.FormatError($"Export {exportIndex} is of type '{export.GetType().Name}', not NormalExport");
             }
 
-            normalExport.Data ??= [];
-
+            ArgumentException.ThrowIfNullOrWhiteSpace(propertyName);
             using var doc = JsonDocument.Parse(valueJson);
             var element = doc.RootElement;
+            var existingIdx = normalExport.Data?.FindIndex(p => string.Equals(p.Name?.ToString(), propertyName, StringComparison.OrdinalIgnoreCase)) ?? -1;
+            var existing = existingIdx >= 0 ? normalExport.Data![existingIdx] : null;
+            if (existing != null && PrimitivePropertyService.NormalizeType(existing.GetType().Name) != PrimitivePropertyService.NormalizeType(propertyType))
+                throw new ArgumentException($"Existing property '{propertyName}' has type '{existing.GetType().Name}', which does not match '{propertyType}'.");
 
-            var fName = new FName(asset, propertyName);
-            var newProp = ToolHelpers.CreatePropertyData(propertyType, fName, element, asset);
-
-            var existingIdx = normalExport.Data.FindIndex(p => string.Equals(p.Name?.ToString(), propertyName, StringComparison.OrdinalIgnoreCase));
-            if (existingIdx >= 0)
-            {
-                normalExport.Data[existingIdx] = newProp;
-            }
+            // Validate with dummy names first so failed conversions never change the asset name map.
+            if (existing != null)
+                PrimitivePropertyService.SetValue((UAssetAPI.PropertyTypes.Objects.PropertyData)existing.Clone(), element, asset, dummyNames: true);
             else
-            {
-                normalExport.Data.Add(newProp);
-            }
+                PrimitivePropertyService.Create(propertyType, FName.DefineDummy(asset, propertyName), element, asset, dummyNames: true);
 
+            var newProp = existing != null ? (UAssetAPI.PropertyTypes.Objects.PropertyData)existing.Clone()
+                : PrimitivePropertyService.Create(propertyType, FName.FromString(asset, propertyName), element, asset);
+            if (existing != null) PrimitivePropertyService.SetValue(newProp, element, asset);
+            normalExport.Data ??= [];
+            if (existingIdx >= 0) normalExport.Data[existingIdx] = newProp;
+            else normalExport.Data.Add(newProp);
             AssetSessionService.MarkDirty(filePath);
 
             return ToolHelpers.FormatSuccess(new

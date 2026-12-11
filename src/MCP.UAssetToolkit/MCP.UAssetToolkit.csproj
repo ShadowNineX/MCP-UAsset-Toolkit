@@ -1,8 +1,10 @@
-﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
+    <ToolkitVersion Condition="'$(ToolkitVersion)' == ''">2.0.0</ToolkitVersion>
+    <Version>$(ToolkitVersion)</Version>
     <AssemblyName>MCP UAsset Toolkit</AssemblyName>
     <RootNamespace>MCP_UAsset_Toolkit</RootNamespace>
     <StartupObject>MCP_UAsset_Toolkit.Source.Program</StartupObject>
@@ -14,11 +16,9 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="CUE4Parse" Version="1.2.2.202609" />
-    <PackageReference Include="ModelContextProtocol" Version="2.2.0" />
-    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.2.0" />
-    <!-- Override CUE4Parse's vulnerable transitive version (GHSA-73j8-2gch-69rq). -->
-    <PackageReference Include="Microsoft.Bcl.Memory" Version="10.0.11" />
+    <PackageReference Include="CUE4Parse" />
+    <PackageReference Include="CUE4Parse-Conversion" />
+    <PackageReference Include="ModelContextProtocol.Core" />
   </ItemGroup>
 
   <ItemGroup>

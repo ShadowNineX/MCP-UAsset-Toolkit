@@ -108,11 +108,11 @@ public static class DataTableService
             if (propertyIndex < 0) throw new KeyNotFoundException($"Property '{propertyName}' was not found in DataTable row '{rowName}'. New row properties are not inserted by this tool.");
 
             var existing = properties[propertyIndex];
-            if (!IsSupportedPrimitive(existing))
+            if (!PrimitivePropertyService.IsSupported(existing))
                 throw new NotSupportedException($"Property '{propertyName}' has unsupported row type '{existing.GetType().Name}'. Only existing primitive row properties can be updated by this tool.");
             propertyType = existing.GetType().Name;
             var replacement = (PropertyData)existing.Clone();
-            SetPrimitiveValue(replacement, requestedValue, candidate);
+            PrimitivePropertyService.SetValue(replacement, requestedValue, candidate);
             properties[propertyIndex] = replacement;
             newValue = MCP_UAsset_Toolkit.Source.Tools.Common.ToolHelpers.ConvertPropertyToValue(replacement);
             return UAssetContext.PrepareForWrite(candidate);
@@ -155,59 +155,6 @@ public static class DataTableService
             rawType = property.GetType().Name,
             value = MCP_UAsset_Toolkit.Source.Tools.Common.ToolHelpers.ConvertPropertyToValue(property)
         }).ToArray();
-
-    private static void SetPrimitiveValue(PropertyData property, System.Text.Json.JsonElement value, UAsset asset)
-    {
-        switch (property)
-        {
-            case BoolPropertyData boolean: boolean.Value = value.GetBoolean(); break;
-            case IntPropertyData integer: integer.Value = value.GetInt32(); break;
-            case Int64PropertyData integer64: integer64.Value = value.GetInt64(); break;
-            case FloatPropertyData single: single.Value = value.GetSingle(); break;
-            case DoublePropertyData doubleValue: doubleValue.Value = value.GetDouble(); break;
-            case StrPropertyData text: text.Value = FString.FromString(value.GetString()); break;
-            case Utf8StrPropertyData utf8: utf8.Value = FString.FromString(value.GetString()); break;
-            case NamePropertyData name: name.Value = FName.FromString(asset, value.GetString()); break;
-            case EnumPropertyData enumeration: enumeration.Value = FName.FromString(asset, value.GetString()); break;
-            case BytePropertyData byteProperty when byteProperty.ByteType == BytePropertyType.Byte:
-                if (value.ValueKind != System.Text.Json.JsonValueKind.Number)
-                    throw new ArgumentException("BytePropertyData with Byte representation requires a JSON number; changing its representation is not supported.", nameof(value));
-                byteProperty.Value = value.GetByte();
-                break;
-            case BytePropertyData byteProperty when byteProperty.ByteType == BytePropertyType.FName:
-                if (value.ValueKind != System.Text.Json.JsonValueKind.String)
-                    throw new ArgumentException("BytePropertyData with FName representation requires a JSON string; changing its representation is not supported.", nameof(value));
-                byteProperty.EnumValue = FName.FromString(asset, value.GetString());
-                break;
-            case TextPropertyData textProperty:
-                SetTextValue(textProperty, value);
-                break;
-            default:
-                throw new NotSupportedException($"Property type '{property.GetType().Name}' is not supported for DataTable row updates.");
-        }
-    }
-
-    private static void SetTextValue(TextPropertyData property, System.Text.Json.JsonElement value)
-    {
-        var source = FString.FromString(value.GetString());
-        switch (property.HistoryType)
-        {
-            case TextHistoryType.Base:
-            case TextHistoryType.None:
-                property.CultureInvariantString = source;
-                return;
-            case TextHistoryType.RawText:
-                property.Value = source;
-                return;
-            default:
-                throw new NotSupportedException($"Text history '{property.HistoryType}' is not supported for direct row edits. Use patch_asset_document for complex FText history.");
-        }
-    }
-
-    private static bool IsSupportedPrimitive(PropertyData property) => property is
-        BoolPropertyData or BytePropertyData or IntPropertyData or Int64PropertyData or
-        FloatPropertyData or DoublePropertyData or StrPropertyData or Utf8StrPropertyData or
-        NamePropertyData or TextPropertyData or EnumPropertyData;
 
     private static void ValidatePage(int offset, int limit)
     {

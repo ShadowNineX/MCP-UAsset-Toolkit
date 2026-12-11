@@ -9,7 +9,7 @@ namespace MCP_UAsset_Toolkit.Source.Tools;
 [McpServerToolType]
 public static class SessionTools
 {
-    [McpServerTool, Description("Load an asset with per-file engine version, mappings, serialization flags, game override, and map/array struct types. Existing sessions are reused unless forceReload=true.")]
+    [McpServerTool, Description("Load an asset with per-file engine version, mappings, selective export parsing, .uexp handling, flags and struct overrides. Existing sessions are reused unless forceReload=true. To change only the version, use set_engine_version with filePath.")]
     public static Task<string> OpenAssetAsync(string filePath, AssetLoadOptions? options = null, bool forceReload = false, bool discardChanges = false)
     {
         return ToolHelpers.ExecuteAsync(() =>
@@ -25,6 +25,8 @@ public static class SessionTools
     public static Task<string> GetAssetLoadOptionsAsync() => ToolHelpers.ExecuteAsync(() => ToolHelpers.FormatSuccess(new
     {
         serializationFlags = Enum.GetNames<UAssetAPI.CustomSerializationFlags>(),
+        loadUexp = true,
+        exportSelection = "Use skipExports and forceReadExports with 1-based indices. A forced read overrides a skip.",
         gameSpecificOverrides = Enum.GetNames<UAssetAPI.UnrealTypes.GameSpecificOverride>()
     }));
 

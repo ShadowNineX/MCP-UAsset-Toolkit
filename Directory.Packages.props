@@ -1,0 +1,21 @@
+<Project>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'MCP.UAssetToolkit' Or '$(MSBuildProjectName)' == 'MCP.UAssetToolkit.Tests'">
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+    <!-- The SDK 11.0.1xx resolver drops ImageSharp from project.assets.json
+         when overriding the converter's exact transitive constraint. -->
+    <RestoreUseLegacyDependencyResolver>true</RestoreUseLegacyDependencyResolver>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(ManagePackageVersionsCentrally)' == 'true'">
+    <PackageVersion Include="CUE4Parse" Version="1.2.2.202612" />
+    <PackageVersion Include="CUE4Parse-Conversion" Version="1.2.2.202612" />
+    <PackageVersion Include="ModelContextProtocol.Core" Version="2.4.1" />
+    <!-- The converter pins 3.1.12. Keep ImageSharp transitive and use the patched 3.x line. -->
+    <PackageVersion Include="SixLabors.ImageSharp" Version="3.2.1" />
+    <!-- The alternate resolver also restores the netstandard dependencies. -->
+    <PackageVersion Include="System.Net.Http" Version="4.3.4" />
+    <PackageVersion Include="System.Private.Uri" Version="4.3.2" />
+    <PackageVersion Include="System.Text.RegularExpressions" Version="4.3.1" />
+    <PackageVersion Include="xunit.v3.mtp-v2" Version="4.0.4" />
+  </ItemGroup>
+</Project>

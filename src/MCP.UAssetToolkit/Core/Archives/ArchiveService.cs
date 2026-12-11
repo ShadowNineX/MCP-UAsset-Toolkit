@@ -147,7 +147,7 @@ public static class ArchiveService
             foreach (var (export, index) in exports.Skip(offset).Take(limit).Select((export, index) => (export, index: offset + index)))
             {
                 var json = JsonConvert.SerializeObject(export, Formatting.None);
-                if (used + json.Length > maxJsonCharacters)
+                if (json.Length > maxJsonCharacters - used)
                 {
                     truncated = true;
                     firstOversizedExport = new { index, name = export.Name, className = export.ExportType, jsonCharacters = json.Length };
@@ -250,7 +250,8 @@ public static class ArchiveService
     {
         var fullRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
         var target = Path.GetFullPath(Path.Combine(fullRoot, relative));
-        if (!target.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("Extraction path escapes the output directory.");
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        if (!target.StartsWith(fullRoot, comparison)) throw new ArgumentException("Extraction path escapes the output directory.");
         return target;
     }
 
@@ -280,7 +281,7 @@ public static class ArchiveService
         }
     }
 
-    private static void EnsureSafeOutputTarget(string root, string target)
+    internal static void EnsureSafeOutputTarget(string root, string target)
     {
         EnsureNoReparsePointAncestors(root, target);
         if ((File.Exists(target) || Directory.Exists(target)) && (File.GetAttributes(target) & FileAttributes.ReparsePoint) != 0)

@@ -7,8 +7,8 @@ namespace MCP_UAsset_Toolkit.Source.Services;
 
 public static class RetocService
 {
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "S1075", Justification = "This canonical upstream documentation link is returned to clients; it is not a configurable service endpoint or a filesystem path.")]
-    public const string ReleasesUrl = "https://github.com/trumank/retoc/releases";
+    // Canonical upstream documentation link returned to clients.
+    public const string ReleasesUrl = "https://github.com/trumank/retoc/releases"; // sonda-ignore: cs/hardcoded-uri
     private const string ToLegacyAction = "to-legacy";
     private const string ToZenAction = "to-zen";
     private const int OutputLimit = 64 * 1024;
@@ -228,17 +228,20 @@ public static class RetocService
         }
     }
 
-    private static async Task<string> ReadCappedAsync(StreamReader reader, CancellationToken cancellationToken)
+    internal static async Task<string> ReadCappedAsync(StreamReader reader, CancellationToken cancellationToken)
     {
         var buffer = new char[4096];
         var output = new StringBuilder();
+        var truncated = false;
         while (true)
         {
             var read = await reader.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken);
             if (read == 0) break;
-            if (output.Length < OutputLimit) output.Append(buffer, 0, Math.Min(read, OutputLimit - output.Length));
+            var remaining = OutputLimit - output.Length;
+            if (read > remaining) truncated = true;
+            if (remaining > 0) output.Append(buffer, 0, Math.Min(read, remaining));
         }
-        return output.Length == OutputLimit ? output.Append("\n[output truncated]").ToString() : output.ToString();
+        return truncated ? output.Append("\n[output truncated]").ToString() : output.ToString();
     }
 
     private static string ResolveExecutable(string? retocPath)
@@ -302,7 +305,7 @@ public static class RetocService
         var missing = files.Where(path => !File.Exists(path) || new FileInfo(path).Length == 0).ToArray();
         if (missing.Length > 0) throw new InvalidOperationException($"retoc completed without the expected output files: {string.Join(", ", missing)}");
     }
-    private static void EnsureSuccess(RetocCommandResult result, string action, string stage)
+    internal static void EnsureSuccess(RetocCommandResult result, string action, string stage)
     {
         if (result.LaunchFailed) throw new InvalidOperationException($"retoc could not start. Download it from {ReleasesUrl}. {result.StandardError}");
         if (result.TimedOut) throw new TimeoutException($"retoc {action} exceeded its configured timeout. {result.StandardError} Partial outputs were retained in '{stage}'.");

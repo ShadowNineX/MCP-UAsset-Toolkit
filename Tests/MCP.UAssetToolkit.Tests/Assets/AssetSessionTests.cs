@@ -2,7 +2,9 @@ using MCP_UAsset_Toolkit.Source.Models;
 using System.Text.Json;
 using MCP_UAsset_Toolkit.Source.Services;
 using MCP_UAsset_Toolkit.Source.Tools;
+using MCP_UAsset_Toolkit.Source.Tools.Common;
 using UAssetAPI;
+using UAssetAPI.ExportTypes;
 using UAssetAPI.UnrealTypes;
 using Xunit;
 
@@ -29,6 +31,77 @@ public sealed class AssetSessionTests : IDisposable
     {
         File.Copy(Path.Combine(AppContext.BaseDirectory, "Fixtures", "TestSoundClass.uasset"), AssetPath);
         return AssetSessionService.GetOrLoadSession(AssetPath, EngineVersion.VER_UE4_27);
+    }
+
+    [Fact]
+    public async Task VersionSwitchProtectsDirtySessionsAndLeavesOtherDefaultsAlone()
+    {
+        var session = LoadFixture();
+        await VersionTools.SetEngineVersionAsync("UE5_4");
+        Assert.Equal(EngineVersion.VER_UE4_27, session.EngineVersion);
+        AssetSessionService.MarkDirty(AssetPath);
+        using var rejected = JsonDocument.Parse(await VersionTools.SetEngineVersionAsync("auto", AssetPath));
+        Assert.False(rejected.RootElement.GetProperty(SuccessProperty).GetBoolean());
+        Assert.Same(session, AssetSessionService.GetSession(AssetPath));
+        Assert.True(session.IsDirty);
+        using var unchanged = JsonDocument.Parse(await VersionTools.SetEngineVersionAsync("4.27", AssetPath));
+        Assert.True(unchanged.RootElement.GetProperty(SuccessProperty).GetBoolean());
+        Assert.Same(session, AssetSessionService.GetSession(AssetPath));
+        AssetSessionService.SaveSession(AssetPath);
+        using var changed = JsonDocument.Parse(await VersionTools.SetEngineVersionAsync("auto", AssetPath));
+        Assert.True(changed.RootElement.GetProperty(SuccessProperty).GetBoolean());
+        Assert.Equal(EngineVersion.UNKNOWN, AssetSessionService.GetSession(AssetPath)!.EngineVersion);
+        Assert.Equal(EngineVersion.VER_UE5_4, EngineVersionService.CurrentVersion);
+        await VersionTools.SetEngineVersionAsync("auto");
+        Assert.False(EngineVersionService.IsVersionSet);
+    }
+
+    [Fact]
+    public async Task EveryDisplayedVersionRoundTripsAndInternalMarkersAreRejected()
+    {
+        using var result = JsonDocument.Parse(await VersionTools.GetSupportedEngineVersionsAsync());
+        var versions = result.RootElement.GetProperty("data").GetProperty("versions").EnumerateArray().ToArray();
+        foreach (var item in versions)
+        {
+            var version = ToolHelpers.ParseEngineVersion(item.GetProperty("displayVersion").GetString()!);
+            Assert.Equal(version, ToolHelpers.ParseEngineVersion(item.GetProperty("enumName").GetString()!));
+        }
+        Assert.Contains(versions, item => item.GetProperty("displayVersion").GetString() == "5.0EA");
+        Assert.Equal(EngineVersion.VER_UE5_8, ToolHelpers.ParseEngineVersion("UE 5.8.1"));
+        Assert.Throws<ArgumentException>(() => ToolHelpers.ParseEngineVersion("VER_UE4_AUTOMATIC_VERSION_PLUS_ONE"));
+        Assert.Throws<ArgumentException>(() => ToolHelpers.ParseEngineVersion("5.4.invalid"));
+    }
+
+    [Fact]
+    public void SelectiveParsingSurvivesReloadAndCanBeOverridden()
+    {
+        var original = LoadFixture();
+        var index = original.Asset.Exports.FindIndex(e => e is NormalExport) + 1;
+        var skipped = AssetSessionService.GetOrLoadSession(AssetPath, forceReload: true, options: new() { SkipExports = [index] });
+        Assert.IsType<RawExport>(skipped.Asset.Exports[index - 1]);
+        Assert.IsType<RawExport>(AssetSessionService.ReloadSession(AssetPath).Asset.Exports[index - 1]);
+        var forced = AssetSessionService.GetOrLoadSession(AssetPath, forceReload: true, options: new() { ForceReadExports = [index] });
+        Assert.IsAssignableFrom<NormalExport>(forced.Asset.Exports[index - 1]);
+        Assert.Throws<ArgumentException>(() => AssetSessionService.GetOrLoadSession(AssetPath, forceReload: true, options: new() { SkipExports = [0] }));
+        Assert.Same(forced, AssetSessionService.GetSession(AssetPath));
+    }
+
+    [Fact]
+    public async Task ImportsAndSaveAsRefuseToReplaceAnUnsavedTarget()
+    {
+        var asset = LoadFixture().Asset;
+        var target = Path.Combine(directory, "target.uasset");
+        var pending = AssetSessionService.RegisterSession(target, new UAsset(), isDirty: true);
+        var json = asset.SerializeJson();
+        var source = Path.Combine(directory, "source.json");
+        File.WriteAllText(source, json);
+        using var disk = JsonDocument.Parse(await AssetJsonTools.ImportFromJsonFileAsync(source, target));
+        using var memory = JsonDocument.Parse(await AssetJsonTools.ImportAssetFromJsonAsync(json, target, saveToDisk: false));
+        Assert.False(disk.RootElement.GetProperty(SuccessProperty).GetBoolean());
+        Assert.False(memory.RootElement.GetProperty(SuccessProperty).GetBoolean());
+        Assert.Throws<InvalidOperationException>(() => AssetSessionService.SaveSession(AssetPath, target));
+        Assert.Same(pending, AssetSessionService.GetSession(target));
+        Assert.False(File.Exists(target));
     }
 
     [Fact]

@@ -42,13 +42,17 @@ public static class AssetSearch
                 RegexTimeout)
             : null;
 
-        var matchingCandidates = candidates
-            .Where(candidate => searchableFields(candidate).Any(value => value != null &&
-                (pattern?.IsMatch(value) ?? value.Contains(query, StringComparison.OrdinalIgnoreCase))))
-            .ToList();
+        bool IsMatch(string? value) => value != null &&
+            (pattern?.IsMatch(value) ?? value.Contains(query, StringComparison.OrdinalIgnoreCase));
 
-        var totalCount = matchingCandidates.Count;
-        var matches = matchingCandidates.Skip(offset).Take(limit).ToList();
+        List<T> matches = [with(capacity: limit)];
+        var totalCount = 0;
+        foreach (var candidate in candidates)
+        {
+            if (!searchableFields(candidate).Any(IsMatch)) continue;
+            if (totalCount >= offset && matches.Count < limit) matches.Add(candidate);
+            totalCount++;
+        }
 
         return new AssetSearchResult<T>(
             matches,

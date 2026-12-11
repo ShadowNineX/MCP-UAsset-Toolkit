@@ -2,7 +2,6 @@ using System.ComponentModel;
 using MCP_UAsset_Toolkit.Source.Services;
 using MCP_UAsset_Toolkit.Source.Tools.Common;
 using ModelContextProtocol.Server;
-using UAssetAPI;
 
 namespace MCP_UAsset_Toolkit.Source.Tools;
 
@@ -70,20 +69,7 @@ public static class AssetJsonTools
     {
         return ToolHelpers.ExecuteAsync(() => {
             var fullPath = Path.GetFullPath(targetFilePath);
-            var asset = UAsset.DeserializeJson(jsonContent);
-
-            if (saveToDisk)
-            {
-                var dir = Path.GetDirectoryName(fullPath);
-                if (!string.IsNullOrEmpty(dir))
-                {
-                    Directory.CreateDirectory(dir);
-                }
-                asset.Write(fullPath);
-            }
-
-            // Register session
-            AssetSessionService.RegisterSession(fullPath, asset, isDirty: !saveToDisk);
+            var asset = AssetSessionService.ImportJson(fullPath, jsonContent, saveToDisk);
 
             return ToolHelpers.FormatSuccess(new
             {
@@ -112,17 +98,7 @@ public static class AssetJsonTools
             var jsonContent = File.ReadAllText(jsonFullPath);
             var fullPath = Path.GetFullPath(targetFilePath);
 
-            var asset = UAsset.DeserializeJson(jsonContent);
-
-            var dir = Path.GetDirectoryName(fullPath);
-            if (!string.IsNullOrEmpty(dir))
-            {
-                Directory.CreateDirectory(dir);
-            }
-
-            asset.Write(fullPath);
-
-            AssetSessionService.RegisterSession(fullPath, asset);
+            var asset = AssetSessionService.ImportJson(fullPath, jsonContent, saveToDisk: true);
 
             return ToolHelpers.FormatSuccess(new
             {

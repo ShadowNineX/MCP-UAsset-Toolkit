@@ -36,36 +36,28 @@ public static class ToolHelpers
         IgnoreReadOnlyProperties = false
     };
 
+    internal const string VersionPrefix = "VER_UE";
+    internal static readonly IReadOnlyDictionary<string, EngineVersion> SupportedVersions =
+        Enum.GetNames<EngineVersion>()
+            .Where(name => name.StartsWith(VersionPrefix, StringComparison.Ordinal) && name[VersionPrefix.Length..] is [>= '0' and <= '9', '_', >= '0' and <= '9', ..])
+            .ToDictionary(name => name[VersionPrefix.Length..].Replace('_', '.'), Enum.Parse<EngineVersion>, StringComparer.OrdinalIgnoreCase);
+
     public static EngineVersion ParseEngineVersion(string version)
     {
-        if (string.IsNullOrWhiteSpace(version))
-            throw new ArgumentException("Engine version string cannot be empty.");
+        ArgumentException.ThrowIfNullOrWhiteSpace(version);
+        var value = version.Trim();
+        if (value.Equals("auto", StringComparison.OrdinalIgnoreCase) || value.Equals("UNKNOWN", StringComparison.OrdinalIgnoreCase))
+            return EngineVersion.UNKNOWN;
 
-        var normalized = version.Trim();
+        if (value.StartsWith(VersionPrefix, StringComparison.OrdinalIgnoreCase)) value = value[VersionPrefix.Length..];
+        else if (value.StartsWith("UE", StringComparison.OrdinalIgnoreCase)) value = value[2..].TrimStart();
 
-        // Check exact match on enum name
-        if (Enum.TryParse<EngineVersion>(normalized, true, out var exactMatch) && Enum.IsDefined(exactMatch))
-        {
-            return exactMatch;
-        }
+        value = value.Replace('_', '.').Replace(".EA", "EA", StringComparison.OrdinalIgnoreCase);
+        if (Version.TryParse(value, out var release) && release.Build >= 0)
+            value = $"{release.Major}.{release.Minor}";
+        if (SupportedVersions.TryGetValue(value, out var result)) return result;
 
-        var lower = normalized.ToLowerInvariant();
-
-        if (lower is "5.0ea" or "5_0ea" or "5.0_ea")
-            return EngineVersion.VER_UE5_0EA;
-
-        // Parse version parts (e.g., "4.27", "5.5", "5_7")
-        var parts = lower.Replace("_", ".").Split('.');
-        if (parts.Length >= 2 && int.TryParse(parts[0], out var major) && int.TryParse(parts[1], out var minor))
-        {
-            var enumName = $"VER_UE{major}_{minor}";
-            if (Enum.TryParse<EngineVersion>(enumName, true, out var result))
-            {
-                return result;
-            }
-        }
-
-        throw new ArgumentException($"Unsupported engine version: '{version}'. Supported range: 4.0 - 4.27, 5.0EA, 5.0 - 5.7");
+        throw new ArgumentException($"Unsupported engine version: '{version}'. Use get_supported_engine_versions or 'auto'.");
     }
 
     public static string FormatSuccess(object? data = null, string? message = null, object? extra = null)
@@ -130,6 +122,7 @@ public static class ToolHelpers
             StrPropertyData strProp => strProp.Value?.ToString(),
             Utf8StrPropertyData utf8StrProp => utf8StrProp.Value?.ToString(),
             NamePropertyData nameProp => nameProp.Value?.ToString(),
+            EnumPropertyData enumProp => enumProp.Value?.ToString(),
             TextPropertyData textProp => textProp.CultureInvariantString?.ToString() ?? textProp.Value?.ToString(),
             ObjectPropertyData objProp => new { index = objProp.Value.Index, isImport = objProp.Value.IsImport(), isExport = objProp.Value.IsExport() },
             SetPropertyData setProp => setProp.Value?.Select(ConvertPropertyToValue).ToList(),
@@ -155,97 +148,6 @@ public static class ToolHelpers
         JsonElement value,
         UAsset asset)
     {
-        var typeName = propertyType.Trim();
-        if (!typeName.EndsWith("PropertyData", StringComparison.OrdinalIgnoreCase))
-        {
-            typeName += "PropertyData";
-        }
-
-        switch (typeName.ToLowerInvariant())
-        {
-            case "strpropertydata":
-            case "strproperty":
-                var strProp = new StrPropertyData(name);
-                strProp.Value = FString.FromString(value.GetString());
-                return strProp;
-
-            case "utf8strpropertydata":
-            case "utf8strproperty":
-                var utf8Prop = new Utf8StrPropertyData(name);
-                utf8Prop.Value = FString.FromString(value.GetString());
-                return utf8Prop;
-
-            case "namepropertydata":
-            case "nameproperty":
-                var nameProp = new NamePropertyData(name);
-                nameProp.Value = new FName(asset, value.GetString());
-                return nameProp;
-
-            case "textpropertydata":
-            case "textproperty":
-                var textProp = new TextPropertyData(name);
-                textProp.CultureInvariantString = FString.FromString(value.GetString());
-                return textProp;
-
-            case "boolpropertydata":
-            case "boolproperty":
-                var boolProp = new BoolPropertyData(name);
-                boolProp.Value = value.GetBoolean();
-                return boolProp;
-
-            case "intpropertydata":
-            case "intproperty":
-                var intProp = new IntPropertyData(name);
-                intProp.Value = value.GetInt32();
-                return intProp;
-
-            case "int64propertydata":
-            case "int64property":
-                var int64Prop = new Int64PropertyData(name);
-                int64Prop.Value = value.GetInt64();
-                return int64Prop;
-
-            case "floatpropertydata":
-            case "floatproperty":
-                var floatProp = new FloatPropertyData(name);
-                floatProp.Value = value.GetSingle();
-                return floatProp;
-
-            case "doublepropertydata":
-            case "doubleproperty":
-                var doubleProp = new DoublePropertyData(name);
-                doubleProp.Value = value.GetDouble();
-                return doubleProp;
-
-            case "bytepropertydata":
-            case "byteproperty":
-                var byteProp = new BytePropertyData(name);
-                if (value.ValueKind == JsonValueKind.Number)
-                {
-                    byteProp.ByteType = BytePropertyType.Byte;
-                    byteProp.Value = value.GetByte();
-                }
-                else
-                {
-                    byteProp.ByteType = BytePropertyType.FName;
-                    byteProp.EnumValue = new FName(asset, value.GetString());
-                }
-                return byteProp;
-
-            case "enumpropertydata":
-            case "enumproperty":
-                var enumProp = new EnumPropertyData(name);
-                enumProp.Value = new FName(asset, value.GetString());
-                return enumProp;
-
-            case "objectpropertydata":
-            case "objectproperty":
-                var objProp = new ObjectPropertyData(name);
-                objProp.Value = new FPackageIndex(value.GetInt32());
-                return objProp;
-
-            default:
-                throw new NotSupportedException($"Property type '{propertyType}' is not supported for dynamic creation directly. Consider JSON import or edit.");
-        }
+        return MCP_UAsset_Toolkit.Source.Services.PrimitivePropertyService.Create(propertyType, name, value, asset);
     }
 }
