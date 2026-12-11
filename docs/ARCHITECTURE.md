@@ -47,4 +47,4 @@ The root solution groups the application, tests, and upstream dependency. `Direc
 
 `eng/Verify.ps1` builds and tests the solution. `eng/Test-Stdio.ps1` checks live MCP discovery, version changes, mappings, and shutdown. Its `-UpdateCatalog` option refreshes `docs/TOOLS.md`. `eng/Release.ps1` packages a versioned Windows executable and checksum. Both CI workflows run `eng/Invoke-Sonda.ps1` and upload SARIF.
 
-For a client configuration example and the release process, see the [README](../README.md).
+See the [quick start](../README.md#quick-start) for client configuration and the [development guide](DEVELOPMENT.md) for builds, tests, and releases.

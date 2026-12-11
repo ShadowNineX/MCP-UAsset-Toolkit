@@ -32,16 +32,39 @@ The complete exposed interface is listed in the [120-tool catalog](TOOLS.md). Th
 
 ## Using stdio and switching engines
 
-The client starts the executable with stdin and stdout connected to MCP. There is no standalone HTTP server. Each process owns separate defaults, cached mappings and in-memory edits.
+Follow the [quick start](../README.md#quick-start) to connect your client. The toolkit reads MCP requests from standard input and writes responses to standard output. Each process has its own defaults, cached mappings, and in-memory edits.
 
-- Call `get_supported_engine_versions`, then `set_engine_version` with `{"version":"5.4"}`. New assets use this default immediately. Use `auto` to restore detection.
-- Add `filePath` to change a specific asset. A clean asset reloads only when its selection changes. Dirty assets must be saved or explicitly discarded first. Other open assets and the default stay unchanged.
-- Query `get_engine_version` with or without a path. The default is also available as `engine://version`. For package metadata and the library's estimate use `get_package_versions`.
-- CUE4Parse archives have their own game settings. Pick one with `list_archive_games` and pass it to `open_archive_session`.
+### Change settings while connected
+
+You can select an engine version at any time. With no default set, UAssetAPI tries to detect the version from the file.
+
+| Goal | Tool | Example arguments |
+| --- | --- | --- |
+| List supported versions | `get_supported_engine_versions` | `{}` |
+| Set the default for files opened next | `set_engine_version` | `{"version":"5.4"}` |
+| Switch one file and keep the default | `set_engine_version` | `{"version":"4.27","filePath":"C:\\Assets\\Example.uasset"}` |
+| Check the default | `get_engine_version` | `{}` |
+| Check an open file | `get_engine_version` | `{"filePath":"C:\\Assets\\Example.uasset"}` |
+| Restore automatic detection for new sessions | `set_engine_version` | `{"version":"auto"}` |
+| Load default property mappings | `load_mappings` | `{"mappingsFilePath":"C:\\Mappings\\Game.usmap"}` |
+
+Changing a file’s version reloads that file and leaves other open assets alone. If the file has unsaved edits, save them first or explicitly discard them with `close_session` and `discardChanges` set to `true`. The current default is also available at `engine://version`. Use `get_package_versions` for package metadata and the library’s version estimate.
+
+Archive sessions use a separate CUE4Parse game setting. Choose a value from `list_archive_games` and pass it as `game` to `open_archive_session`.
+
+### Set startup defaults
+
+You can set either or both defaults at launch. For example, to start with UE 5.4 and a specific mapping file, replace the empty `args` array in the JSON client configuration with the following array.
+
+```json
+["--engine-version", "5.4", "--mappings", "C:\\Mappings\\Game.usmap"]
+```
+
+For a single asset, use `open_asset.options.engineVersion` and `open_asset.options.mappingsPath` instead.
 
 ## Loading and editing an asset
 
-Call `open_asset` with parameters such as:
+To give one file its own engine version, mappings, and struct types, pass these options to `open_asset`.
 
 ```json
 {
@@ -61,7 +84,18 @@ Use `search_asset_document` to find JSON pointers, then `compare_asset_documents
 
 An existing session is reused unless `forceReload` is true. Reloading a dirty session also requires `discardChanges: true`. JSON imports with `saveToDisk: false` remain dirty and can be edited/saved before the target file exists.
 
-`edit_export_info` now takes three arguments: `filePath`, `exportIndex`, and an `update` object. This replaces the old flat optional fields:
+To save a copy, call `validate_asset`, review the result, then call `save_asset` with a new `outputPath`.
+
+```json
+{
+  "filePath": "C:\\Game\\Content\\Example.uasset",
+  "outputPath": "C:\\Edited\\Example.uasset"
+}
+```
+
+The original session still holds the edits after you save a copy. To continue editing the copy, open the new path. Omitting `outputPath` writes to the original file.
+
+To change export metadata, supply `filePath`, a one-based `exportIndex`, and an `update` object to `edit_export_info`.
 
 ```json
 {
@@ -171,17 +205,4 @@ Native IoStore/chunk compatibility is determined by retoc and the game. Game-spe
 
 ## Development and verification
 
-Use the .NET 11 SDK. `global.json` selects Microsoft.Testing.Platform for the toolkit's xUnit suite:
-
-```powershell
-dotnet restore MCP.UAssetToolkit.slnx
-dotnet test --solution MCP.UAssetToolkit.slnx
-dotnet test --solution MCP.UAssetToolkit.slnx --configuration Release
-dotnet publish src/MCP.UAssetToolkit/MCP.UAssetToolkit.csproj --configuration Release --runtime win-x64 --self-contained true
-```
-
-Tests link small fixtures from the pinned UAssetAPI submodule and create temporary `.pak` files. Initialize submodules before running them. Tests of optional installed binaries and symlink behavior may skip when their host prerequisites are absent. UAssetAPI's separate upstream test suite is not migrated into this solution; it retains upstream tooling. Avoid simultaneous builds of this checkout because the upstream project creates and deletes `git_commit.txt` during builds.
-
-`./eng/Verify.ps1` runs restore plus explicit builds and tests for Debug and Release. Use `-Configuration Debug` or `-Configuration Release` for one configuration and `-Publish` to add a self-contained Release publish to `artifacts/publish/Release`.
-
-Application code lives in `src/MCP.UAssetToolkit`, with `Core/` and `Tools/` grouped by feature. Tests mirror those areas under `Tests/MCP.UAssetToolkit.Tests`. See [architecture](ARCHITECTURE.md) for the boundaries and shared build configuration.
+See the [development guide](DEVELOPMENT.md) for build commands, test prerequisites, Sonda checks, and tag-based releases. The [architecture guide](ARCHITECTURE.md) describes the source layout and shared build settings.

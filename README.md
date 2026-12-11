@@ -3,13 +3,30 @@
 [![Build](https://github.com/ShadowNineX/MCP-UAsset-Toolkit/actions/workflows/build.yml/badge.svg)](https://github.com/ShadowNineX/MCP-UAsset-Toolkit/actions/workflows/build.yml)
 [![Release](https://github.com/ShadowNineX/MCP-UAsset-Toolkit/actions/workflows/release.yml/badge.svg)](https://github.com/ShadowNineX/MCP-UAsset-Toolkit/actions/workflows/release.yml)
 
-> **Migrating from v1.0.0? This version uses stdio only.** Remove the old URL from your MCP client and configure the executable below. There is no standalone HTTP server, listening port, or `appsettings.json`. Your client starts and stops the process.
+Inspect and edit Unreal Engine assets from an AI assistant that supports the [Model Context Protocol (MCP)](https://modelcontextprotocol.io). You can search properties in `.uasset` files, preview DataTable edits, browse game archives, and export textures, meshes, and audio without opening Unreal Editor.
 
-Give an AI assistant access to Unreal Engine assets through [MCP](https://modelcontextprotocol.io). Inspect a package, find a property, preview a batch of edits, validate it and save a copy. Browse archives and export media without launching the Unreal Editor.
+**[Download for Windows x64](https://github.com/ShadowNineX/MCP-UAsset-Toolkit/releases/latest)** · [Workflow examples](https://github.com/ShadowNineX/MCP-UAsset-Toolkit/blob/main/docs/CAPABILITIES.md) · [All 120 tools](https://github.com/ShadowNineX/MCP-UAsset-Toolkit/blob/main/docs/TOOLS.md)
 
-## Connect a client
+> [!IMPORTANT]
+> **Upgrading from v1?** Version 2 uses **stdio only**. Replace the old HTTP URL in your MCP client with the executable path below. Your client starts and stops the toolkit directly. There is no standalone server or listening port.
 
-Download the Windows x64 ZIP from a [stdio release](https://github.com/ShadowNineX/MCP-UAsset-Toolkit/releases) and extract it. Self-contained builds include the .NET runtime. For clients using `mcpServers`, replace the example path with the actual executable path.
+## Quick start
+
+1. Download the ZIP ending in `-win-x64.zip` from the [latest release](https://github.com/ShadowNineX/MCP-UAsset-Toolkit/releases/latest). The ZIP includes the .NET runtime.
+2. Extract it to a permanent folder, such as `C:\Tools\MCP UAsset Toolkit`.
+3. Choose **one** setup method below. Adjust the path if you extracted the ZIP elsewhere.
+
+### Codex CLI
+
+Run this command in PowerShell.
+
+```powershell
+codex mcp add uasset -- 'C:\Tools\MCP UAsset Toolkit\MCP UAsset Toolkit.exe'
+```
+
+### Clients that use JSON configuration
+
+If your client uses `mcpServers`, add the `uasset` entry alongside your existing connections.
 
 ```json
 {
@@ -22,67 +39,37 @@ Download the Windows x64 ZIP from a [stdio release](https://github.com/ShadowNin
 }
 ```
 
-For Codex, an equivalent registration command is
+## Check the connection
 
-```powershell
-codex mcp add uasset -- 'C:\Tools\MCP UAsset Toolkit\MCP UAsset Toolkit.exe'
-```
+Start a new chat in your MCP client and try this read-only request.
 
-The executable waits for MCP messages when run without arguments. Use `--help` or `--version` for terminal output. To preselect defaults, use arguments such as `["--engine-version", "5.4", "--mappings", "C:\\Mappings\\Game.usmap"]`. Both settings are optional.
+> Use the UAsset toolkit to list the supported Unreal Engine versions and tell me which version is currently selected.
 
-## Switch engines while connected
+With the configuration above, the assistant should list the supported versions and report automatic detection as the default.
 
-Ask the assistant to “use UE 5.4 for new assets” or “switch this file to UE 4.27.” You can change versions without restarting.
+If you run the executable directly, it waits for MCP messages. Use `--version` or `--help` for terminal output.
 
-| Goal | Tool and arguments |
+## Working with assets
+
+You can switch Unreal Engine versions **without restarting**. Set a default for files you open next, or choose a version for a single file. Other open assets keep their settings.
+
+| Task | Example request |
 | --- | --- |
-| See the available versions | `get_supported_engine_versions` |
-| Set the default for new files | `set_engine_version` with `{"version":"5.4"}` |
-| Switch just one file | `set_engine_version` with `{"version":"4.27","filePath":"C:\\Assets\\Example.uasset"}` |
-| Check the default or an open file | `get_engine_version` with an optional `filePath` |
-| Restore automatic detection | `set_engine_version` with `{"version":"auto"}` |
-| Select a game's property mappings | `load_mappings` with `mappingsFilePath`, or set `open_asset.options.mappingsPath` |
+| Inspect an asset | Open `C:\Assets\Items.uasset` and list its exports and dependencies. |
+| Set a default | Use UE 5.4 for assets I open from now on. |
+| Change one file | Reopen `C:\Assets\Items.uasset` with UE 4.27 and keep my default. |
+| Preview a change | Find the `Price` field in the `Potion` row. Show me what would change if I set it to 50. |
+| Export a texture | Find `T_Grass` in `C:\Game\Content\Paks` and export it as a PNG to a new folder. |
 
-A version switch preserves other open sessions. Save dirty assets before changing their parsing version. Each client process has its own state. **Save before disconnecting** because edits live in memory.
+**Save before disconnecting.** Asset edits stay in memory until you save them. To preserve the original, ask the assistant to validate the edits and save a copy to a new path. Calling `save_asset` without `outputPath` overwrites the original.
 
-## Workflows
+Use trusted files and give your client access only to the folders you need. Some games require matching property mappings, archive settings, or codecs.
 
-- Use `open_asset`, `search_asset_document`, and `read_asset_document` to navigate nested properties. Compare two live sessions with `compare_asset_documents`.
-- Preview guarded edits with `patch_asset_document_batch`. Use `validate_asset`, then `save_asset` with a separate output path for a copy.
-- Inspect class ancestry, Kismet bytecode, DataTables, mapping defaults, and package dependencies.
-- Use `list_archive_games` and `open_archive_session` to select an archive provider. Browse virtual files, package objects and localization. Use `export_archive_object` for media or JSON.
-- Use `retoc_status` to check for optional [retoc](https://github.com/trumank/retoc/releases) on PATH. You can also supply `retocPath`. The toolkit never installs it automatically.
+## Documentation
 
-See the [120-tool catalog](docs/TOOLS.md), [examples and limits](docs/CAPABILITIES.md), and [coverage audit](docs/TOOL_AUDIT.md). Use trusted input files and grant the client only the filesystem access it needs. Package support depends on engine versions, game-specific mappings and codecs.
-
-## Build and verify
-
-Use Windows x64, PowerShell 7 and the .NET 11 SDK.
-
-```powershell
-git clone --recurse-submodules https://github.com/ShadowNineX/MCP-UAsset-Toolkit.git
-cd MCP-UAsset-Toolkit
-# In an existing checkout, run git submodule update --init --recursive
-./eng/Verify.ps1 -Publish
-./eng/Test-Stdio.ps1 -Executable './artifacts/publish/Release/MCP UAsset Toolkit.exe'
-./eng/Invoke-Sonda.ps1
-```
-
-Verification runs Debug and Release tests sequentially. The [Sonda](https://github.com/lvaoliveira/sonda) script downloads a pinned scanner into ignored artifacts, verifies SHA-256, scans toolkit source and tests, and writes `artifacts/sonda.sarif`. Build and release CI enforce the same gate. See the [architecture guide](docs/ARCHITECTURE.md) for the transitive ImageSharp version pin.
-
-## Release from a tag
-
-Run `./eng/Release.ps1 -Tag v2.0.1` for a local rehearsal. It creates a ZIP and SHA-256 file in `artifacts/release` without creating or pushing a tag.
-
-Once the workflow and changes are committed, tag the exact commit you want to ship. For example, to publish the next patch release, run
-
-```powershell
-git tag -a v2.0.1 -m "MCP UAsset Toolkit v2.0.1"
-git push origin v2.0.1
-```
-
-The release workflow accepts `vMAJOR.MINOR.PATCH` and prerelease suffixes such as `-rc.1`. It checks Sonda, builds and tests Release, verifies the version over stdio, then publishes the Windows x64 ZIP, checksum, migration instructions and generated notes to the existing GitHub tag. Prerelease tags create prereleases. A branch push runs CI without publishing.
-
-## Dependencies
-
-[UAssetAPI](https://github.com/atenfyr/UAssetAPI) is pinned as a Git submodule. [CUE4Parse and CUE4Parse-Conversion](https://github.com/FabianFG/CUE4Parse) and the [MCP C# SDK](https://github.com/modelcontextprotocol/csharp-sdk) come from NuGet. See [UAssetAPI’s license](UAssetAPI/LICENSE) and each upstream project for its terms.
+- [Set engine versions and load property mappings](https://github.com/ShadowNineX/MCP-UAsset-Toolkit/blob/main/docs/CAPABILITIES.md#using-stdio-and-switching-engines)
+- [Edit assets, preview changes, and save a copy](https://github.com/ShadowNineX/MCP-UAsset-Toolkit/blob/main/docs/CAPABILITIES.md#loading-and-editing-an-asset)
+- [Browse archives and export media](https://github.com/ShadowNineX/MCP-UAsset-Toolkit/blob/main/docs/CAPABILITIES.md#archive-workflow)
+- [Use retoc for IoStore operations](https://github.com/ShadowNineX/MCP-UAsset-Toolkit/blob/main/docs/CAPABILITIES.md#optional-retoc)
+- [Check compatibility and known limitations](https://github.com/ShadowNineX/MCP-UAsset-Toolkit/blob/main/docs/TOOL_AUDIT.md#boundaries)
+- [Build, test, and release the toolkit](https://github.com/ShadowNineX/MCP-UAsset-Toolkit/blob/main/docs/DEVELOPMENT.md)
