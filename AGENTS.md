@@ -2,7 +2,7 @@
 
 ## Project overview
 
-A .NET 10 MCP server for Unreal Engine assets. UAssetAPI owns asset mutation and saving; CUE4Parse owns archive browsing and extraction. Retoc is an optional external executable for IoStore operations.
+A .NET 11 stdio-only MCP executable for Unreal Engine assets. The MCP client starts the process. Keep stdout reserved for protocol messages. UAssetAPI owns asset mutation and saving; CUE4Parse owns archive browsing and extraction. Retoc is an optional external executable for IoStore operations.
 
 ## Build and test
 
@@ -22,11 +22,11 @@ Avoid simultaneous builds: UAssetAPI creates and deletes `git_commit.txt` during
 
 Nullable reference types are enabled centrally in `eng/Toolkit.props` for both toolkit projects. Keep that policy global; do not add per-file `#nullable enable` directives to compensate for source-only analyzer findings.
 
-SonarQube Cloud automatic analysis reads `.sonarcloud.properties`; `sonar-project.properties` identifies the project for CLI queries and CI analysis. Keep source and test scopes separate and exclude the pinned UAssetAPI submodule from toolkit analysis.
+Sonda runs in build and release CI through `./eng/Invoke-Sonda.ps1`. Keep toolkit code and tests in scope. Exclude the pinned submodule and generated outputs in `sonda.toml`. Toolkit package versions live in `Directory.Packages.props`.
 
 ## Code ownership
 
-- `src/MCP.UAssetToolkit/Program.cs`: HTTP hosting and MCP registration.
+- `src/MCP.UAssetToolkit/Program.cs`: stdio transport, startup defaults and MCP registration.
 - `src/MCP.UAssetToolkit/Core/`: operations and models, grouped into Assets, Archives, Engine, Mappings, and Retoc.
 - `src/MCP.UAssetToolkit/Tools/`: MCP definitions grouped by feature, with execution and response helpers under Common.
 - `Tests/MCP.UAssetToolkit.Tests/`: asset, archive, MCP schema, and retoc tests grouped by area.

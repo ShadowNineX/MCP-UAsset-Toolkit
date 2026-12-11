@@ -3,8 +3,7 @@
 ```text
 MCP.UAssetToolkit.slnx
 src/MCP.UAssetToolkit/
-  Program.cs                 HTTP host and MCP registration
-  appsettings.json           Default endpoint and logging configuration
+  Program.cs                 Stdio transport, process defaults and MCP registration
   Core/
     Assets/                  Asset sessions, editing, inspection, and asset models
     Archives/                CUE4Parse sessions, extraction, and pak creation
@@ -32,7 +31,7 @@ UAssetAPI/                    Pinned upstream submodule
 
 ## Responsibilities
 
-`Program.cs` hosts the server. `Tools/` owns MCP method metadata, user-facing validation, and JSON responses. `Core/` owns reusable asset, archive, mapping, and process operations, together with their state and input models. Add code beside the feature it belongs to.
+`Program.cs` uses the MCP SDK's stdio transport. The client owns the process and closes stdin to stop it. Tool diagnostics go to stderr. There is no HTTP listener. `Tools/` owns MCP method metadata, user-facing validation, and JSON responses. `Core/` owns reusable asset, archive, mapping, and process operations, together with their state and input models. Add code beside the feature it belongs to.
 
 UAssetAPI remains the asset mutation and save implementation. CUE4Parse owns archive discovery, browsing, and extraction. Retoc runs as an optional external executable for IoStore operations.
 
@@ -44,6 +43,8 @@ The application remains one assembly. Its existing `MCP UAsset Toolkit` assembly
 
 The root solution groups the application, tests, and upstream dependency. `Directory.Build.props` imports `eng/Toolkit.props` only for the two toolkit projects, preserving their nullable and implicit-using settings. Each project keeps its target framework and project-specific options. The existing `Directory.Build.targets` compression-package override still applies to UAssetAPI without editing the submodule.
 
-`eng/Verify.ps1` runs from the repository root so `global.json` selects the SDK and Microsoft.Testing.Platform runner. CI uses the same solution and project paths. Publish output goes under the ignored `artifacts/publish/` directory; it retains the executable and endpoint configuration.
+`Directory.Packages.props` centralizes NuGet versions for the two .NET 11 projects. UAssetAPI keeps its own .NET 10 target. CUE4Parse-Conversion requires ImageSharp 3.1.12 exactly. The toolkit pins its transitive dependency to patched 3.2.1, so NuGet reports NU1608. The alternate NuGet resolver keeps that runtime dependency in the graph on the 11.0.1xx SDK. Recheck the override and resolver when upgrading the converter.
 
-Run the server with `dotnet run --project src/MCP.UAssetToolkit/MCP.UAssetToolkit.csproj`. Configure the endpoint in that project's `appsettings.json`, or in the copy alongside the published executable.
+`eng/Verify.ps1` builds and tests the solution. `eng/Test-Stdio.ps1` checks live MCP discovery, version changes, mappings, and shutdown. Its `-UpdateCatalog` option refreshes `docs/TOOLS.md`. `eng/Release.ps1` packages a versioned Windows executable and checksum. Both CI workflows run `eng/Invoke-Sonda.ps1` and upload SARIF.
+
+For a client configuration example and the release process, see the [README](../README.md).

@@ -2,7 +2,9 @@
 param(
     [ValidateSet('Debug', 'Release')]
     [string[]]$Configuration = @('Debug', 'Release'),
-    [switch]$Publish
+    [switch]$Publish,
+    [string]$PublishDirectory,
+    [string]$ToolkitVersion
 )
 
 $ErrorActionPreference = 'Stop'
@@ -17,17 +19,19 @@ function Invoke-DotNet([string[]]$Arguments) {
     }
 }
 
+$versionArguments = @()
+if ($ToolkitVersion) { $versionArguments += "-p:ToolkitVersion=$ToolkitVersion" }
 Push-Location $repositoryRoot
 try {
     Invoke-DotNet -Arguments @('restore', $solution)
     foreach ($buildConfiguration in $Configuration) {
-        Invoke-DotNet -Arguments @('build', $solution, '--configuration', $buildConfiguration, '--no-restore', '--no-incremental')
+        Invoke-DotNet -Arguments (@('build', $solution, '--configuration', $buildConfiguration, '--no-restore', '--no-incremental') + $versionArguments)
         Invoke-DotNet -Arguments @('test', '--solution', $solution, '--configuration', $buildConfiguration, '--no-build')
     }
 
     if ($Publish) {
-        $publishDirectory = Join-Path $repositoryRoot 'artifacts/publish/Release'
-        Invoke-DotNet -Arguments @('publish', $serverProject, '--configuration', 'Release', '--runtime', 'win-x64', '--self-contained', 'true', '--output', $publishDirectory)
+        if (!$PublishDirectory) { $PublishDirectory = Join-Path $repositoryRoot 'artifacts/publish/Release' }
+        Invoke-DotNet -Arguments (@('publish', $serverProject, '--configuration', 'Release', '--runtime', 'win-x64', '--self-contained', 'true', '--output', $PublishDirectory) + $versionArguments)
     }
 }
 finally {

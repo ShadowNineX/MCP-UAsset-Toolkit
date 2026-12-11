@@ -2,7 +2,7 @@
 
 This map compares the toolkit with the data operations in [UAssetGUI](https://github.com/atenfyr/UAssetGUI), [UAssetAPI](https://github.com/atenfyr/UAssetAPI), [CUE4Parse](https://github.com/FabianFG/CUE4Parse), and the installed retoc CLI. It does not imply compatibility with every game or expose every low-level serializer method.
 
-The complete exposed interface is listed in the [97-tool catalog](TOOLS.md). The [tool audit](TOOL_AUDIT.md) records what was added and the remaining library/runtime boundaries.
+The complete exposed interface is listed in the [120-tool catalog](TOOLS.md). The [tool audit](TOOL_AUDIT.md) records what was added and the remaining library/runtime boundaries.
 
 ## Capability map
 
@@ -28,7 +28,16 @@ The complete exposed interface is listed in the [97-tool catalog](TOOLS.md). The
 | Inspect/verify and convert IoStore | Optional retoc tools with explicit engine-version and override options |
 | IoStore raw chunk, manifest, registry, and script-object workflows | Retoc unpack/pack/get, manifest, registry, and script-object tools |
 | GUI tree controls, clipboard UI, visual previews, arbitrary scripts | Data equivalents are exposed where relevant; desktop UI and arbitrary code execution are outside this toolkit |
-| Texture/audio/model media conversion | Package JSON and original binary extraction are available; rendered media conversion is not included |
+| Media conversion | `get_media_export_options`, `export_archive_object` via CUE4Parse-Conversion |
+
+## Using stdio and switching engines
+
+The client starts the executable with stdin and stdout connected to MCP. There is no standalone HTTP server. Each process owns separate defaults, cached mappings and in-memory edits.
+
+- Call `get_supported_engine_versions`, then `set_engine_version` with `{"version":"5.4"}`. New assets use this default immediately. Use `auto` to restore detection.
+- Add `filePath` to change a specific asset. A clean asset reloads only when its selection changes. Dirty assets must be saved or explicitly discarded first. Other open assets and the default stay unchanged.
+- Query `get_engine_version` with or without a path. The default is also available as `engine://version`. For package metadata and the library's estimate use `get_package_versions`.
+- CUE4Parse archives have their own game settings. Pick one with `list_archive_games` and pass it to `open_archive_session`.
 
 ## Loading and editing an asset
 
@@ -45,6 +54,10 @@ Call `open_asset` with parameters such as:
   }
 }
 ```
+
+For selective parsing, set `options.skipExports` to 1-based indices to read as raw bytes. `forceReadExports` overrides individual skips. Supply empty arrays on a forced reload to clear selections. `loadUexp` defaults to true. Use `list_loaded_mappings`, `search_mapping_properties` and `clear_mappings` to inspect and manage the mapping cache.
+
+Use `search_asset_document` to find JSON pointers, then `compare_asset_documents` to compare two sessions, including unsaved edits. Inspect Blueprints with `get_class_metadata` and `get_kismet_expressions`. Look up versions with `search_custom_versions` and `list_default_custom_versions`.
 
 An existing session is reused unless `forceReload` is true. Reloading a dirty session also requires `discardChanges: true`. JSON imports with `saveToDisk: false` remain dirty and can be edited/saved before the target file exists.
 
@@ -117,6 +130,25 @@ Use `list_archive_objects` for a package's object names/types and `read_archive_
 
 Extraction's byte limit is an output limit. CUE4Parse may allocate decompressed package/companion buffers before the final total can be checked. Large or malformed archives therefore still require appropriate process memory limits.
 
+## Media and archive metadata
+
+Use `get_archive_package_details`, `list_archive_package_imports`, and `list_archive_package_names` on a mounted package. `resolve_archive_path` checks path normalization. `read_archive_file_bytes` returns base64 pages of up to 256 KiB for files up to 4 MiB. To read localized text, use `list_archive_languages`, `load_archive_localization`, `get_archive_localization_info`, and `get_archive_localized_string`.
+
+For conversion, call `list_archive_objects` and choose an exact name. Check `get_media_export_options` for the installed formats. An example `export_archive_object` call is shown below.
+
+```json
+{
+  "sessionId": "<archive session ID>",
+  "virtualPath": "Game/Content/Props/Cube.uasset",
+  "objectName": "Cube",
+  "outputDirectory": "C:\\Exports\\Cube",
+  "mode": "auto",
+  "options": { "meshFormat": "Gltf2", "textureFormat": "Png" }
+}
+```
+
+The target directory must be new. Modes include `auto`, `audio`, `embedded`, and `json`. Native exporters handle supported textures, meshes, animations, materials, audio, and scene objects. Support depends on the class, format, codec, and available companion files. The toolkit checks generated paths, stages up to 256 objects and 1,024 files, and checks `options.maxBytes` before publishing. The 512 MiB maximum applies to final output. Decoding and temporary files may use more space. Export referenced media separately if a model needs external resources.
+
 ## Optional retoc
 
 `retoc_status` checks `retoc.exe` on Windows `PATH`, or an explicit `retocPath`. No automatic download or installation occurs. Missing/unlaunchable retoc responses explain how to install it from [official retoc releases](https://github.com/trumank/retoc/releases). The integration was inspected against **retoc_cli 0.1.5**.
@@ -139,7 +171,7 @@ Native IoStore/chunk compatibility is determined by retoc and the game. Game-spe
 
 ## Development and verification
 
-Use the .NET 10 SDK. `global.json` selects Microsoft.Testing.Platform for the toolkit's xUnit suite:
+Use the .NET 11 SDK. `global.json` selects Microsoft.Testing.Platform for the toolkit's xUnit suite:
 
 ```powershell
 dotnet restore MCP.UAssetToolkit.slnx

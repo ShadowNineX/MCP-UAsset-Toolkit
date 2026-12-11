@@ -1,6 +1,6 @@
 # Useful-tool audit
 
-The audit compared the original 71 MCP tools with the pinned UAssetAPI source, installed CUE4Parse APIs, and installed `retoc_cli 0.1.5` command help/source. The server now exposes **97 tools**. [TOOLS.md](TOOLS.md) lists every tool; schema tests compare that catalog against live assembly discovery.
+The audit compared the original 71 MCP tools with the pinned UAssetAPI source, installed CUE4Parse APIs, and installed `retoc_cli 0.1.5` command help/source. The stdio executable now exposes **120 tools**. The latest additions cover live version selection, document search and comparison, class and Kismet inspection, mapping defaults, package metadata, localization and media conversion. [TOOLS.md](TOOLS.md) lists every tool; schema tests compare that catalog against live assembly discovery.
 
 | Area | Added workflows | Verification |
 | --- | --- | --- |
@@ -11,7 +11,7 @@ The audit compared the original 71 MCP tools with the pinned UAssetAPI source, i
 | Archives | Targeted object reads, object metadata pages, file/container information, provider read options | Real loose Unreal package fixture, non-package refusals, JSON caps, option defaults/session isolation |
 | Retoc | Manifest, asset-registry, script-object inspection, unpack/raw unpack/raw pack, chunk extraction, script-object generation | Controlled subprocess fixtures for exact arguments, output publication/rollback, timeout, cancellation, and key redaction; installed-retoc raw chunk roundtrip |
 
-Existing tool inputs, defaults, and schemas are retained. Before/after local MCP discovery compared every original schema and representative version/resource responses. The structural migration retains the existing assembly name and public namespaces; UAssetAPI remains pinned and unmodified.
+All original tool names are retained. The stdio smoke test compares live discovery to the catalog and exercises version selection, per-file overrides, and mappings. The structural migration retains the existing assembly name and public namespaces; UAssetAPI remains pinned and unmodified.
 
 ## Already covered without additional wrappers
 
@@ -20,7 +20,7 @@ Headers, names, imports, exports, primitive properties, raw/extras/script bytes,
 ## Boundaries
 
 - UAssetAPI's empty constructors create parser contexts, not initialized game packages. New packages can start from validated JSON import or a loaded template clone. A generic blank-package wizard would need game-specific construction rules.
-- Texture/audio/mesh rendering and conversion require separate exporters/conversion dependencies and richer native fixtures. The current dependencies expose parsed JSON and original payload extraction. No new media dependency was added.
+- CUE4Parse-Conversion provides media exporters. Automated fixtures cover PNG, binary glTF and object JSON. Additional asset classes, platform codecs, and game-specific scenes require validation with appropriate source assets.
 - Retoc's ordinary useful installed commands are covered. Its internal `dump-test` command has no documented stable input/output contract and is not exposed. Help/version are represented by descriptions and `retoc_status`.
 - Archive object/provider reads depend on game versions, mappings, keys, and native compression support. Successful package serialization does not prove target-game compatibility.
 - Fake-process tests prove script-object generation and metadata command wiring/publication. The native success test qualifies raw-container pack/unpack/get for a tiny fixture; it does not qualify every game, reflection dump, or registry format. Malformed native metadata inputs are checked as refusal paths.

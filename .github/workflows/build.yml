@@ -7,48 +7,50 @@ on:
         branches: [main]
     workflow_dispatch:
 
+permissions:
+    contents: read
+
 jobs:
     build:
         runs-on: windows-latest
         strategy:
             matrix:
                 configuration: [Debug, Release]
-
         steps:
             - name: Checkout repository
-              uses: actions/checkout@v4
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   submodules: recursive
-
+                  persist-credentials: false
             - name: Setup .NET
-              uses: actions/setup-dotnet@v4
+              uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
               with:
-                  dotnet-version: "10.0.x"
-
-            - name: Restore dependencies
-              run: dotnet restore MCP.UAssetToolkit.slnx
-
-            - name: Build ${{ matrix.configuration }}
-              run: dotnet build MCP.UAssetToolkit.slnx --configuration ${{ matrix.configuration }} --no-restore
-
-            - name: Test ${{ matrix.configuration }}
-              run: dotnet test --solution MCP.UAssetToolkit.slnx --configuration ${{ matrix.configuration }} --no-build
-
-            - name: Publish ${{ matrix.configuration }} (Self-contained)
-              if: matrix.configuration == 'Release'
-              run: dotnet publish src/MCP.UAssetToolkit/MCP.UAssetToolkit.csproj --configuration ${{ matrix.configuration }} --runtime win-x64 --self-contained true --output ./artifacts/publish/${{ matrix.configuration }}
-
-            - name: Upload ${{ matrix.configuration }} Artifacts
-              if: matrix.configuration == 'Release'
-              uses: actions/upload-artifact@v4
+                  dotnet-version: '11.0.x'
+            - name: Sonda gate
+              if: matrix.configuration == 'Debug'
+              run: ./eng/Invoke-Sonda.ps1
+            - name: Upload Sonda report
+              if: always() && matrix.configuration == 'Debug'
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
               with:
-                  name: MCP-UAsset-Toolkit-${{ matrix.configuration }}-win-x64
-                  path: ./artifacts/publish/${{ matrix.configuration }}
-                  retention-days: 30
-
-            - name: List build output
+                  name: sonda-report
+                  path: artifacts/sonda.sarif
+                  if-no-files-found: warn
+            - name: Verify ${{ matrix.configuration }}
+              shell: pwsh
               run: |
-                  Write-Host "Build completed for ${{ matrix.configuration }}"
-                  if (Test-Path "src/MCP.UAssetToolkit/bin/${{ matrix.configuration }}/net10.0/win-x64") {
-                    Get-ChildItem -Path "src/MCP.UAssetToolkit/bin/${{ matrix.configuration }}/net10.0/win-x64" -Recurse | Select-Object FullName, Length
+                  if ($env:BUILD_CONFIGURATION -eq 'Release') {
+                    ./eng/Verify.ps1 -Configuration Release -Publish -PublishDirectory "$env:RUNNER_TEMP/toolkit-publish"
+                    ./eng/Test-Stdio.ps1 -Executable "$env:RUNNER_TEMP/toolkit-publish/MCP UAsset Toolkit.exe"
+                  } else {
+                    ./eng/Verify.ps1 -Configuration Debug
                   }
+              env:
+                  BUILD_CONFIGURATION: ${{ matrix.configuration }}
+            - name: Upload Release build
+              if: matrix.configuration == 'Release'
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: MCP-UAsset-Toolkit-Release-win-x64
+                  path: ${{ runner.temp }}/toolkit-publish
+                  retention-days: 30

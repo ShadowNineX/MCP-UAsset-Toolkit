@@ -141,9 +141,8 @@ node_modules/
 *.tmp
 *~
 
-# SonarQube
-.sonarqube/
-.sonar/
+# Sonda local analysis cache
+.sonda/
 
 # Project-specific
 *.uasset.bak

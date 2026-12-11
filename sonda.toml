@@ -1,0 +1,12 @@
+[scan]
+exclude = ["UAssetAPI/**", "artifacts/**", "**/bin/**", "**/obj/**", "**/TestResults/**"]
+
+[[gate.conditions]]
+metric = "bugs"
+op = "gt"
+threshold = 0
+
+[[gate.conditions]]
+metric = "vulnerabilities"
+op = "gt"
+threshold = 0
