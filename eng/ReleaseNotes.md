@@ -1,11 +1,15 @@
-## Breaking change for v1 users
+## Engine selection and built-in guides
 
-**This release uses stdio only.** Remove the old HTTP URL from your MCP client. Extract the Windows x64 ZIP and set the client command to the full path of `MCP UAsset Toolkit.exe`. No separate server, port, or .NET installation is needed.
+The toolkit now reminds assistants to check the Unreal Engine version before opening a file. If an unversioned package cannot be read, the response explains how to select a version and retry. Automatic detection remains available.
 
-## Using the toolkit
+- Call `get_workflow_guide` for the current engine default and a guide to engine selection, editing, or archive export.
+- Clients with MCP prompt support can use `prepare_asset`, `edit_asset`, and `browse_archive`. The same guides are available as Markdown resources alongside `engine://version` and `engine://supported`.
+- Codex users can optionally copy the entire `skills/uasset-toolkit` folder into `%USERPROFILE%\.codex\skills`. The executable includes the guides even without this step.
 
-- Change engine versions without restarting. Call `set_engine_version` with `version` for the default or add `filePath` to change one asset.
-- Use `search_asset_document` and `compare_asset_documents` to find properties and compare edits. Save changes before closing the client.
-- Browse archive objects and use `export_archive_object` for supported textures, models, audio, and other media.
+## Install or update
 
-The ZIP includes setup examples in `README.md`. The adjacent SHA-256 file covers the entire ZIP.
+Save any pending asset edits before disconnecting. Extract the Windows x64 ZIP and point your MCP client at `MCP UAsset Toolkit.exe`. If you already use v2.0.0, you can keep your existing command when installing to the same path.
+
+**Upgrading from v1?** Replace the old HTTP URL with the executable command. The toolkit uses stdio only. Your client manages the process, and the .NET runtime is included.
+
+See `README.md` in the ZIP for setup examples. The adjacent SHA-256 file covers the entire ZIP.

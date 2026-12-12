@@ -1,6 +1,6 @@
 # Useful-tool audit
 
-The audit compared the original 71 MCP tools with the pinned UAssetAPI source, installed CUE4Parse APIs, and installed `retoc_cli 0.1.5` command help/source. The stdio executable now exposes **120 tools**. The latest additions cover live version selection, document search and comparison, class and Kismet inspection, mapping defaults, package metadata, localization and media conversion. [TOOLS.md](TOOLS.md) lists every tool; schema tests compare that catalog against live assembly discovery.
+The audit compared the original 71 MCP tools with the pinned UAssetAPI source, installed CUE4Parse APIs, and installed `retoc_cli 0.1.5` command help/source. The stdio executable now exposes **121 tools**. These include the [workflow guides](CAPABILITIES.md#built-in-guides), live version selection, document search and comparison, class and Kismet inspection, mapping defaults, package metadata, localization and media conversion. Schema tests compare [the catalog](TOOLS.md) against live assembly discovery.
 
 | Area | Added workflows | Verification |
 | --- | --- | --- |

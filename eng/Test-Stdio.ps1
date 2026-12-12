@@ -35,6 +35,33 @@ function Invoke-ToolkitTool([string]$Name, [hashtable]$Arguments) {
     return $payload.data
 }
 
+function Test-WorkflowGuides {
+    $resources = (Invoke-Request 'resources/list' @{}).resources
+    $prompts = (Invoke-Request 'prompts/list' @{}).prompts
+    $guides = @{ start = 'prepare_asset'; editing = 'edit_asset'; archives = 'browse_archive' }
+    foreach ($topic in $guides.Keys) {
+        $uri = "uasset://guides/$topic"
+        $name = $guides[$topic]
+        if ($resources.uri -notcontains $uri -or $prompts.name -notcontains $name) { throw "Missing workflow $topic" }
+        $content = (Invoke-Request 'resources/read' @{ uri = $uri }).contents[0]
+        $prompt = (Invoke-Request 'prompts/get' @{ name = $name }).messages[0]
+        $tool = Invoke-ToolkitTool 'get_workflow_guide' @{ topic = $topic }
+        if ($content.mimeType -ne 'text/markdown' -or !$content.text.StartsWith('# ') -or
+            $prompt.role -ne 'user' -or $prompt.content.text -cne $content.text -or
+            $tool.guide -cne $content.text -or $tool.uri -cne $uri) { throw "Inconsistent workflow $topic" }
+        if ($topic -eq 'start' -and ($content.text -notlike '*set_engine_version*' -or
+            $content.text -notlike '*uasset://guides/archives*')) { throw 'Missing version guidance or embedded links.' }
+    }
+    foreach ($uri in @('engine://version', 'engine://supported')) {
+        if ($resources.uri -notcontains $uri) { throw "Missing engine resource $uri" }
+    }
+    $supported = (Invoke-Request 'resources/read' @{ uri = 'engine://supported' }).contents[0].text | ConvertFrom-Json
+    $listed = Invoke-ToolkitTool 'get_supported_engine_versions' @{}
+    if (!$supported.count -or (Compare-Object $supported.versions.displayVersion $listed.versions.displayVersion)) {
+        throw 'Supported engine resource differs from the tool.'
+    }
+}
+
 try {
     $init = Invoke-Request 'initialize' @{ protocolVersion = '2025-11-25'; capabilities = @{}; clientInfo = @{ name = 'toolkit-smoke'; version = '1.0' } }
     if ($ExpectedVersion -and $init.serverInfo.version -cne $ExpectedVersion) { throw "Unexpected version $($init.serverInfo.version)" }
@@ -58,6 +85,20 @@ try {
     }
     $documented = Get-Content $catalog | ForEach-Object { if ($_ -match '^\| `([a-z0-9_]+)`') { $Matches[1] } }
     if (Compare-Object $tools.name $documented) { throw 'Stdio discovery differs from docs/TOOLS.md.' }
+
+    if ($init.instructions -notlike '*get_engine_version*' -or $init.instructions -notlike '*set_engine_version*') {
+        throw 'Missing startup guidance for engine selection.'
+    }
+    Test-WorkflowGuides
+    $table = Join-Path $root 'UAssetAPI/UAssetAPI.Tests/TestAssets/TestManyAssets/Bloodstained/PB_DT_RandomizerRoomCheck.uasset'
+    $response = Invoke-Request 'tools/call' @{ name = 'get_package_versions'; arguments = @{ filePath = $table } }
+    $failure = $response.content[0].text | ConvertFrom-Json
+    if ($failure.code -ne 'engine_version_required' -or $failure.nextTool -ne 'set_engine_version') {
+        throw 'Unversioned package did not return recovery guidance.'
+    }
+    $null = Invoke-ToolkitTool 'set_engine_version' @{ version = '4.18' }
+    $null = Invoke-ToolkitTool 'get_package_versions' @{ filePath = $table }
+    $null = Invoke-ToolkitTool 'close_session' @{ filePath = $table }
 
     $asset = Join-Path $root 'UAssetAPI/UAssetAPI.Tests/TestAssets/TestEditorAssets/TestSoundClass.uasset'
     $null = Invoke-ToolkitTool 'set_engine_version' @{ version = '5.4' }
@@ -92,7 +133,7 @@ try {
 
     $process.StandardInput.Close()
     if (!$process.WaitForExit(10000) -or $process.ExitCode -ne 0) { throw 'Stdio process did not exit cleanly on EOF.' }
-    Write-Output "Stdio passed for $($init.serverInfo.version) with $($tools.Count) tools, live version changes, asset loading, mappings, PNG conversion and clean EOF."
+    Write-Output "Stdio passed for $($init.serverInfo.version) with $($tools.Count) tools, guides, prompts, version recovery, live version changes, asset loading, mappings, PNG conversion and clean EOF."
 }
 finally {
     if (!$process.HasExited) { $process.Kill($true) }

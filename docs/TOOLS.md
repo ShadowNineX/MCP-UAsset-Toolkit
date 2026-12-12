@@ -1,6 +1,6 @@
 # MCP tool catalog
 
-The stdio executable exposes **120 tools** and the `engine://version` resource. This catalog comes from live MCP discovery. Schema tests require every discovered tool to appear exactly once. See [capabilities](CAPABILITIES.md) for workflows, limits, and compatibility.
+The stdio executable exposes **121 tools**, five resources, and three prompts. This catalog comes from live MCP discovery. Schema tests require every discovered tool to appear exactly once. See [built-in guides](CAPABILITIES.md#built-in-guides) for the prompt names, resource URIs, and optional Codex skill.
 
 Required inputs are listed below. Optional inputs, defaults, descriptions, and typed objects are provided by each tool's MCP input schema. Asset edits stay in memory until `save_asset` is called unless a tool explicitly writes a new output file.
 
@@ -47,7 +47,7 @@ Required inputs are listed below. Optional inputs, defaults, descriptions, and t
 | `get_asset_registry_records` | `filePath` | Get asset registry records and searchable tags embedded in the asset |
 | `get_class_metadata` | `filePath`, `exportIndex` | Inspect a struct, class or function export's metadata and in-package ancestry. Export index is 1-based; external ancestry ends at its import. |
 | `get_data_table_row` | `filePath`, `exportIndex`, `rowName` | Read one DataTable row by its exact row name, including a bounded typed UAssetAPI JSON representation and readable property values. |
-| `get_engine_version` | `` | Check the default Unreal Engine version or the version selected for an open asset without loading it. |
+| `get_engine_version` | `` | Check this before loading assets. Omit filePath for the current Unreal Engine default or provide an open file to check its own selection without loading it. |
 | `get_export_bytes` | `filePath`, `exportIndex` | Read a bounded slice of export binary data as base64. Section: raw, extras, or script. Export index is 1-based; byte offset is 0-based. |
 | `get_export_data` | `filePath`, `exportIndex` | Get detailed data for a specific export by index (1-based) |
 | `get_export_properties` | `filePath`, `exportIndex` | Get all property data for a specific export (1-based) as structured JSON |
@@ -65,6 +65,7 @@ Required inputs are listed below. Optional inputs, defaults, descriptions, and t
 | `get_package_versions` | `filePath` | Inspect package object versions and UAssetAPI's estimated engine version. The estimate may be ambiguous, especially for unversioned assets. |
 | `get_soft_object_paths` | `filePath` | Get list of soft object paths stored in the asset header |
 | `get_supported_engine_versions` | `` | Get list of all supported Unreal Engine versions |
+| `get_workflow_guide` | `` | Get a built-in guide and current engine default without opening files. Start here for engine selection, editing or archive help. |
 | `get_world_tile_info` | `filePath` | Get World composition tile info if present in the asset |
 | `import_asset_from_json` | `jsonContent`, `targetFilePath` | Import asset from UAssetAPI JSON string and load into session or save as .uasset |
 | `import_from_json_file` | `jsonInputPath`, `targetFilePath` | Import asset from a .json file on disk and compile into .uasset file |
@@ -89,7 +90,7 @@ Required inputs are listed below. Optional inputs, defaults, descriptions, and t
 | `load_archive_localization` | `sessionId`, `language` | Load a named CUE4Parse language from mounted localization resources into an archive session. Resource count and total size are bounded. |
 | `load_mappings` | `mappingsFilePath` | Load a .usmap or .jmap/.jmap.gz unversioned property mapping file globally |
 | `open_archive_session` | `directory`, `game` | Open an Unreal archive or loose-package directory with CUE4Parse. game must be a CUE4Parse EGame value such as GAME_UE4_27. |
-| `open_asset` | `filePath` | Load an asset with per-file engine version, mappings, selective export parsing, .uexp handling, flags and struct overrides. Existing sessions are reused unless forceReload=true. To change only the version, use set_engine_version with filePath. |
+| `open_asset` | `filePath` | Check get_engine_version first or pass options.engineVersion. Load an asset with mappings, selective export parsing, .uexp handling, flags and struct overrides. Existing sessions are reused unless forceReload=true. To change only the version, use set_engine_version with filePath. |
 | `pack_iostore_raw` | `inputDirectory`, `outputUtocPath` | Pack a directory of raw IoStore chunks into new .utoc and .ucas files. Existing outputs are refused and output is staged before publication. |
 | `patch_asset_document` | `filePath`, `pointer`, `operation` | Atomically replace, add, or remove an UAssetAPI JSON member or array entry using an RFC 6901 JSON pointer. valueJson is required except for remove. |
 | `patch_asset_document_batch` | `filePath`, `operations` | Apply 1-100 ordered JSON edits atomically to one asset, or validate a preview without changing the session. Supports add/replace/remove/copy/move/test; no disk writes. |

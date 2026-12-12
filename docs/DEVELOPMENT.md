@@ -45,10 +45,10 @@ See [architecture](ARCHITECTURE.md) for the source layout and ImageSharp version
 
 ### Test packaging locally
 
-Choose an unused version. The examples below use `v2.0.1`.
+Choose an unused version. The examples below use `v2.1.1`.
 
 ```powershell
-./eng/Release.ps1 -Tag v2.0.1
+./eng/Release.ps1 -Tag v2.1.1
 ```
 
 The script verifies the Release build and checks the version reported over stdio. It writes the Windows ZIP and its `.sha256` file to `artifacts/release/`. It leaves Git and GitHub unchanged. Move earlier outputs aside before repeating the same version.
@@ -59,8 +59,8 @@ Review [the release notes](../eng/ReleaseNotes.md) and wait for the intended com
 
 ```powershell
 git log -1 --oneline
-git tag -a v2.0.1 -m "MCP UAsset Toolkit v2.0.1"
-git push origin refs/tags/v2.0.1
+git tag -a v2.1.1 -m "MCP UAsset Toolkit v2.1.1"
+git push origin refs/tags/v2.1.1
 ```
 
 Pushing the tag starts the [release workflow](https://github.com/ShadowNineX/MCP-UAsset-Toolkit/actions/workflows/release.yml). A push to `main` alone runs build CI. Use `vMAJOR.MINOR.PATCH` for a stable release or a suffix such as `-rc.1` for a prerelease. The packaging script rejects build metadata and leading zeroes in numeric version components.

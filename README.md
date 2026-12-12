@@ -5,7 +5,7 @@
 
 Inspect and edit Unreal Engine assets from an AI assistant that supports the [Model Context Protocol (MCP)](https://modelcontextprotocol.io). You can search properties in `.uasset` files, preview DataTable edits, browse game archives, and export textures, meshes, and audio without opening Unreal Editor.
 
-**[Download for Windows x64](https://github.com/ShadowNineX/MCP-UAsset-Toolkit/releases/latest)** · [Workflow examples](https://github.com/ShadowNineX/MCP-UAsset-Toolkit/blob/main/docs/CAPABILITIES.md) · [All 120 tools](https://github.com/ShadowNineX/MCP-UAsset-Toolkit/blob/main/docs/TOOLS.md)
+**[Download for Windows x64](https://github.com/ShadowNineX/MCP-UAsset-Toolkit/releases/latest)** · [Workflow examples](https://github.com/ShadowNineX/MCP-UAsset-Toolkit/blob/main/docs/CAPABILITIES.md) · [Tool catalog](https://github.com/ShadowNineX/MCP-UAsset-Toolkit/blob/main/docs/TOOLS.md)
 
 > [!IMPORTANT]
 > **Upgrading from v1?** Version 2 uses **stdio only**. Replace the old HTTP URL in your MCP client with the executable path below. Your client starts and stops the toolkit directly. There is no standalone server or listening port.
@@ -52,6 +52,8 @@ If you run the executable directly, it waits for MCP messages. Use `--version` o
 ## Working with assets
 
 You can switch Unreal Engine versions **without restarting**. Set a default for files you open next, or choose a version for a single file. Other open assets keep their settings.
+
+The [built-in guides](https://github.com/ShadowNineX/MCP-UAsset-Toolkit/blob/main/docs/CAPABILITIES.md#built-in-guides) remind assistants to check the engine version before reading a package. To try the workflow, ask “Use `get_workflow_guide` to check the engine settings before opening my asset.” Unversioned packages may need a specific engine version and matching mappings.
 
 | Task | Example request |
 | --- | --- |

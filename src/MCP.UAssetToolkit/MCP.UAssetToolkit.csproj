@@ -3,7 +3,7 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net11.0</TargetFramework>
-    <ToolkitVersion Condition="'$(ToolkitVersion)' == ''">2.0.0</ToolkitVersion>
+    <ToolkitVersion Condition="'$(ToolkitVersion)' == ''">2.1.0</ToolkitVersion>
     <Version>$(ToolkitVersion)</Version>
     <AssemblyName>MCP UAsset Toolkit</AssemblyName>
     <RootNamespace>MCP_UAsset_Toolkit</RootNamespace>
@@ -22,6 +22,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="../../skills/uasset-toolkit/SKILL.md;../../skills/uasset-toolkit/references/*.md"
+                      LogicalName="UAssetGuides/%(Filename)%(Extension)" WithCulture="false" />
     <InternalsVisibleTo Include="MCP.UAssetToolkit.Tests" />
     <ProjectReference Include="../../UAssetAPI/UAssetAPI/UAssetAPI.csproj">
       <PrivateAssets>all</PrivateAssets>

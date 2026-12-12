@@ -4,6 +4,11 @@ namespace MCP_UAsset_Toolkit.Source.Services;
 
 public static class EngineVersionService
 {
+    internal const string SelectionHint =
+        "Automatic detection could not determine the engine version. Use the project's UE major.minor or ask the user. " +
+        "Call set_engine_version with version for this project or retry open_asset with options.engineVersion for one file. " +
+        "Supply matching mappings if required. Do not guess or repeat auto.";
+
     private static EngineVersion? _currentVersion;
     private static string? _versionString;
 

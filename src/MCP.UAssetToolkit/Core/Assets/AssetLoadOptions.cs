@@ -4,6 +4,7 @@ namespace MCP_UAsset_Toolkit.Source.Models;
 
 public sealed class AssetLoadOptions
 {
+    [Description("Use the asset's UE major.minor or 'auto' for a versioned package. Unversioned packages require a known engine version.")]
     public string? EngineVersion { get; init; }
     public string? MappingsPath { get; init; }
     [Description("UAssetAPI CustomSerializationFlags enum names; comma-separated for multiple flags.")]

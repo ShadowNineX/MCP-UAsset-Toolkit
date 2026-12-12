@@ -1,5 +1,6 @@
 using System.Reflection;
 using MCP_UAsset_Toolkit.Source.Services;
+using MCP_UAsset_Toolkit.Source.Tools;
 using MCP_UAsset_Toolkit.Source.Tools.Common;
 using ModelContextProtocol.Server;
 
@@ -33,39 +34,39 @@ public static class Program
             return 2;
         }
 
-        var options = DiscoverTools(assembly, version);
+        var options = CreateServerOptions(assembly, version);
         await using var server = McpServer.Create(new StdioServerTransport(options), options);
         await server.RunAsync();
         return 0;
     }
 
-    private static McpServerOptions DiscoverTools(Assembly assembly, string version)
+    private static McpServerOptions CreateServerOptions(Assembly assembly, string version)
     {
         var options = new McpServerOptions
         {
             ServerInfo = new() { Name = "MCP UAsset Toolkit", Version = version },
-            ServerInstructions = "Change the default anytime with set_engine_version or include filePath to switch one asset. Use load_mappings for default mappings. " +
-                "Edits stay in memory until save_asset. Save before ending the client session.",
+            ServerInstructions = WorkflowGuides.Instructions,
             ToolCollection = [],
-            ResourceCollection = []
+            ResourceCollection = [],
+            PromptCollection = []
         };
 
-        foreach (var type in assembly.GetTypes())
-        {
-            var tools = type.IsDefined(typeof(McpServerToolTypeAttribute));
-            var resources = type.IsDefined(typeof(McpServerResourceTypeAttribute));
-            if (!tools && !resources) continue;
-            foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.Static))
-            {
-                if (tools && method.IsDefined(typeof(McpServerToolAttribute)))
-                    options.ToolCollection.Add(McpServerTool.Create(method, target: null));
-                if (resources && method.IsDefined(typeof(McpServerResourceAttribute)))
-                    options.ResourceCollection.Add(McpServerResource.Create(method, target: null));
-            }
-        }
+        var types = assembly.GetTypes();
+        foreach (var method in Discover<McpServerToolTypeAttribute, McpServerToolAttribute>(types))
+            options.ToolCollection.Add(McpServerTool.Create(method, target: null));
+        foreach (var method in Discover<McpServerResourceTypeAttribute, McpServerResourceAttribute>(types))
+            options.ResourceCollection.Add(McpServerResource.Create(method, target: null));
+        foreach (var method in Discover<McpServerPromptTypeAttribute, McpServerPromptAttribute>(types))
+            options.PromptCollection.Add(McpServerPrompt.Create(method, target: null));
 
         return options;
     }
+
+    private static IEnumerable<MethodInfo> Discover<TContainer, TMethod>(Type[] types)
+        where TContainer : Attribute where TMethod : Attribute =>
+        types.Where(type => type.IsDefined(typeof(TContainer)))
+            .SelectMany(type => type.GetMethods(BindingFlags.Public | BindingFlags.Static))
+            .Where(method => method.IsDefined(typeof(TMethod)));
 
     private static void ConfigureDefaults(string[] args)
     {

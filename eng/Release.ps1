@@ -36,6 +36,11 @@ Get-ChildItem -LiteralPath $publish -File -Recurse | Where-Object { $_.Extension
 Copy-Item -LiteralPath (Join-Path $root 'UAssetAPI/LICENSE') -Destination (Join-Path $package 'UAssetAPI-LICENSE.txt')
 Copy-Item -LiteralPath (Join-Path $root 'UAssetAPI/NOTICE.md') -Destination (Join-Path $package 'UAssetAPI-NOTICE.md')
 Copy-Item -LiteralPath (Join-Path $root 'README.md') -Destination $package
+$skill = Join-Path $package 'skills/uasset-toolkit'
+New-Item -ItemType Directory -Path (Join-Path $skill 'references') -Force | Out-Null
+foreach ($file in @('SKILL.md', 'references/editing.md', 'references/archives.md')) {
+    Copy-Item -LiteralPath (Join-Path $root "skills/uasset-toolkit/$file") -Destination (Join-Path $skill $file)
+}
 New-Item -ItemType Directory -Path $releaseDirectory -Force | Out-Null
 Compress-Archive -Path (Join-Path $package '*') -DestinationPath $zip
 $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()

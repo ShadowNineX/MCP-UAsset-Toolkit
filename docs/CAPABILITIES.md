@@ -2,7 +2,7 @@
 
 This map compares the toolkit with the data operations in [UAssetGUI](https://github.com/atenfyr/UAssetGUI), [UAssetAPI](https://github.com/atenfyr/UAssetAPI), [CUE4Parse](https://github.com/FabianFG/CUE4Parse), and the installed retoc CLI. It does not imply compatibility with every game or expose every low-level serializer method.
 
-The complete exposed interface is listed in the [120-tool catalog](TOOLS.md). The [tool audit](TOOL_AUDIT.md) records what was added and the remaining library/runtime boundaries.
+The [tool catalog](TOOLS.md) lists the available operations. The [tool audit](TOOL_AUDIT.md) records what was added and the remaining library/runtime boundaries.
 
 ## Capability map
 
@@ -30,6 +30,22 @@ The complete exposed interface is listed in the [120-tool catalog](TOOLS.md). Th
 | GUI tree controls, clipboard UI, visual previews, arbitrary scripts | Data equivalents are exposed where relevant; desktop UI and arbitrary code execution are outside this toolkit |
 | Media conversion | `get_media_export_options`, `export_archive_object` via CUE4Parse-Conversion |
 
+## Built-in guides
+
+The executable includes three guides. When a client connects, the toolkit sends instructions to check the engine version before loading a loose asset, even when a search or validation tool loads it implicitly. Clients can request the same instructions through the following interfaces.
+
+| Workflow | MCP prompt | Markdown resource | `get_workflow_guide` topic |
+| --- | --- | --- | --- |
+| Select an engine and mappings | `prepare_asset` | `uasset://guides/start` | `start` (default) |
+| Preview, validate, and save edits | `edit_asset` | `uasset://guides/editing` | `editing` |
+| Select an archive game and export media | `browse_archive` | `uasset://guides/archives` | `archives` |
+
+Use the tool if your client does not show prompts or resources. It also reports the current engine default. The JSON resources `engine://version` and `engine://supported` provide the current default and the available versions. Reading a guide leaves the default and open assets unchanged.
+
+The release ZIP also includes a portable [Codex skill](../skills/uasset-toolkit/SKILL.md). To enable skill discovery, copy the entire `skills/uasset-toolkit` folder, including `references`, into your Codex skills directory (normally `%USERPROFILE%\.codex\skills`). Start a new chat and mention `$uasset-toolkit` to request it explicitly. The embedded MCP guides work without installing this folder.
+
+Guides are available starting with v2.1.0. If your client still lists only 120 tools, reconnect to the updated executable.
+
 ## Using stdio and switching engines
 
 Follow the [quick start](../README.md#quick-start) to connect your client. The toolkit reads MCP requests from standard input and writes responses to standard output. Each process has its own defaults, cached mappings, and in-memory edits.
@@ -49,6 +65,8 @@ You can select an engine version at any time. With no default set, UAssetAPI tri
 | Load default property mappings | `load_mappings` | `{"mappingsFilePath":"C:\\Mappings\\Game.usmap"}` |
 
 Changing a file’s version reloads that file and leaves other open assets alone. If the file has unsaved edits, save them first or explicitly discard them with `close_session` and `discardChanges` set to `true`. The current default is also available at `engine://version`. Use `get_package_versions` for package metadata and the library’s version estimate.
+
+If a package omits its version and detection fails, the tool returns `engine_version_required` with a suggested next tool and guide. Confirm the engine version with the project or the user. Retry `open_asset` with `options.engineVersion` for one file, or set a project default and retry the original operation. Batch tools report the problem per file.
 
 Archive sessions use a separate CUE4Parse game setting. Choose a value from `list_archive_games` and pass it as `game` to `open_archive_session`.
 

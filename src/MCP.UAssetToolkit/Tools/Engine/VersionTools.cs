@@ -40,7 +40,7 @@ public static class VersionTools
         });
     }
 
-    [McpServerTool, Description("Check the default Unreal Engine version or the version selected for an open asset without loading it.")]
+    [McpServerTool, Description("Check this before loading assets. Omit filePath for the current Unreal Engine default or provide an open file to check its own selection without loading it.")]
     public static Task<string> GetEngineVersionAsync(string? filePath = null) => ToolHelpers.ExecuteAsync(() =>
     {
         if (filePath is null) return ToolHelpers.FormatSuccess(DescribeDefault());
@@ -54,20 +54,26 @@ public static class VersionTools
     });
 
     [McpServerTool, Description("Get list of all supported Unreal Engine versions")]
-    public static Task<string> GetSupportedEngineVersionsAsync() => ToolHelpers.ExecuteAsync(() =>
+    public static Task<string> GetSupportedEngineVersionsAsync() =>
+        ToolHelpers.ExecuteAsync(() => ToolHelpers.FormatSuccess(DescribeSupportedVersions()));
+
+    [McpServerResource(UriTemplate = "engine://supported", Title = "Supported Unreal Engine versions", MimeType = "application/json")]
+    public static string GetSupportedVersionsResource() => JsonSerializer.Serialize(DescribeSupportedVersions());
+
+    private static object DescribeSupportedVersions()
     {
         var versions = ToolHelpers.SupportedVersions.Keys.Select(displayVersion => new
         {
             enumName = ToolHelpers.VersionPrefix + displayVersion.Replace('.', '_'), displayVersion
         }).ToArray();
-        return ToolHelpers.FormatSuccess(new { count = versions.Length, versions });
-    });
+        return new { count = versions.Length, versions };
+    }
 
-    [McpServerResource(UriTemplate = "engine://version", Title = "Current Unreal Engine version")]
+    [McpServerResource(UriTemplate = "engine://version", Title = "Current Unreal Engine version", MimeType = "application/json")]
     public static Task<string> GetEngineVersionResourceAsync() =>
         ToolHelpers.ExecuteAsync(() => JsonSerializer.Serialize(DescribeDefault()));
 
-    private static object DescribeDefault() => EngineVersionService.IsVersionSet
+    internal static object DescribeDefault() => EngineVersionService.IsVersionSet
         ? new { isSet = true, version = EngineVersionService.VersionString, engineVersion = EngineVersionService.CurrentVersion.ToString() }
-        : new { isSet = false, message = "Automatic version detection. Use set_engine_version to select a default." };
+        : new { isSet = false, message = "Automatic version detection. Use set_engine_version for a known project version. Unversioned packages require an explicit version." };
 }

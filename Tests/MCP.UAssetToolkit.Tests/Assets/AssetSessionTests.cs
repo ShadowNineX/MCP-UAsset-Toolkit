@@ -34,6 +34,53 @@ public sealed class AssetSessionTests : IDisposable
     }
 
     [Fact]
+    public async Task MissingVersionGivesActionableRecoveryForImplicitAndBatchLoads()
+    {
+        var path = Path.Combine(directory, "DataTable.uasset");
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "Fixtures", "DataTable.uasset"), path);
+
+        using var implicitRead = JsonDocument.Parse(await AssetAnalysisTools.GetPackageVersionsAsync(path));
+        var error = implicitRead.RootElement;
+        Assert.False(error.GetProperty(SuccessProperty).GetBoolean());
+        Assert.Equal("engine_version_required", error.GetProperty("code").GetString());
+        Assert.Equal("set_engine_version", error.GetProperty("nextTool").GetString());
+        Assert.Equal("uasset://guides/start", error.GetProperty("guideUri").GetString());
+        Assert.Equal(nameof(UnknownEngineVersionException), error.GetProperty("exceptionType").GetString());
+        Assert.NotEmpty(error.GetProperty("details").GetString()!);
+        Assert.Null(AssetSessionService.GetSession(path));
+
+        var failed = Assert.Single(AssetBatchService.Validate([path]));
+        Assert.False(failed.Success);
+        Assert.Contains("set_engine_version", failed.Error);
+        Assert.Null(AssetSessionService.GetSession(path));
+
+        using var retry = JsonDocument.Parse(await SessionTools.OpenAssetAsync(path, new() { EngineVersion = "4.18" }));
+        Assert.True(retry.RootElement.GetProperty(SuccessProperty).GetBoolean());
+        Assert.Equal(EngineVersion.VER_UE4_18, AssetSessionService.GetSession(path)!.EngineVersion);
+        Assert.False(EngineVersionService.IsVersionSet);
+    }
+
+    [Fact]
+    public async Task WorkflowGuideReflectsLiveDefaultsWithoutLoadingOrChangingAssets()
+    {
+        var session = LoadFixture();
+        await VersionTools.SetEngineVersionAsync("5.4");
+        using var guide = JsonDocument.Parse(await WorkflowGuides.GetWorkflowGuideAsync());
+        var data = guide.RootElement.GetProperty("data");
+        Assert.Equal("5.4", data.GetProperty("engineDefault").GetProperty("version").GetString());
+        Assert.Equal(WorkflowGuides.PrepareAsset(), data.GetProperty("guide").GetString());
+        Assert.Equal(EngineVersion.VER_UE4_27, session.EngineVersion);
+        Assert.Same(session, Assert.Single(AssetSessionService.GetAllSessions()));
+        Assert.False(session.IsDirty);
+
+        await VersionTools.SetEngineVersionAsync("auto");
+        using var current = JsonDocument.Parse(await WorkflowGuides.GetWorkflowGuideAsync("editing"));
+        Assert.False(current.RootElement.GetProperty("data").GetProperty("engineDefault").GetProperty("isSet").GetBoolean());
+        using var invalid = JsonDocument.Parse(await WorkflowGuides.GetWorkflowGuideAsync("../other.md"));
+        Assert.False(invalid.RootElement.GetProperty(SuccessProperty).GetBoolean());
+    }
+
+    [Fact]
     public async Task VersionSwitchProtectsDirtySessionsAndLeavesOtherDefaultsAlone()
     {
         var session = LoadFixture();

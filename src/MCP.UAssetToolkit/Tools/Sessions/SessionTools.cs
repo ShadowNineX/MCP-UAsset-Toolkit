@@ -9,7 +9,7 @@ namespace MCP_UAsset_Toolkit.Source.Tools;
 [McpServerToolType]
 public static class SessionTools
 {
-    [McpServerTool, Description("Load an asset with per-file engine version, mappings, selective export parsing, .uexp handling, flags and struct overrides. Existing sessions are reused unless forceReload=true. To change only the version, use set_engine_version with filePath.")]
+    [McpServerTool, Description("Check get_engine_version first or pass options.engineVersion. Load an asset with mappings, selective export parsing, .uexp handling, flags and struct overrides. Existing sessions are reused unless forceReload=true. To change only the version, use set_engine_version with filePath.")]
     public static Task<string> OpenAssetAsync(string filePath, AssetLoadOptions? options = null, bool forceReload = false, bool discardChanges = false)
     {
         return ToolHelpers.ExecuteAsync(() =>

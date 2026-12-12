@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using MCP_UAsset_Toolkit.Source.Services;
 using UAssetAPI;
 using UAssetAPI.ExportTypes;
 using UAssetAPI.PropertyTypes.Objects;
@@ -18,7 +19,7 @@ public static class ToolHelpers
             {
                 // UAssetAPI and the global mapping/version caches are mutable. Hold
                 // the same gate for the complete MCP operation, including reads.
-                return MCP_UAsset_Toolkit.Source.Services.AssetSessionService.ExecuteOperation(operation);
+                return AssetSessionService.ExecuteOperation(operation);
             }
             catch (Exception ex)
             {
@@ -97,6 +98,13 @@ public static class ToolHelpers
         {
             dict["exceptionType"] = ex.GetType().Name;
             dict["details"] = ex.Message;
+        }
+        if (ex is UnknownEngineVersionException)
+        {
+            dict["error"] = EngineVersionService.SelectionHint;
+            dict["code"] = "engine_version_required";
+            dict["nextTool"] = "set_engine_version";
+            dict["guideUri"] = WorkflowGuides.StartUri;
         }
 
         return JsonSerializer.Serialize(dict, JsonOptions);

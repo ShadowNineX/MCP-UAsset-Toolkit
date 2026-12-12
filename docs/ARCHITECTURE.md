@@ -35,6 +35,8 @@ UAssetAPI/                    Pinned upstream submodule
 
 UAssetAPI remains the asset mutation and save implementation. CUE4Parse owns archive discovery, browsing, and extraction. Retoc runs as an optional external executable for IoStore operations.
 
+The toolkit embeds the Markdown in [skills/uasset-toolkit](../skills/uasset-toolkit/SKILL.md) as assembly resources. `WorkflowGuides` removes the skill metadata and converts relative reference links to MCP resource URIs. The prompts, Markdown resources, and `get_workflow_guide` share that text. The release script includes the original files for clients that discover local skills. The stdio test checks all three interfaces and exercises version recovery on an unversioned package.
+
 Asset tools run through `ToolHelpers.ExecuteAsync`, which holds the existing session operation lock across reads and edits. Asset sessions retain unsaved changes; closing, clearing, or reloading a dirty session requires explicit discard. Retoc's asynchronous process runner keeps its separate cancellation and timeout handling.
 
 ## Build and compatibility

@@ -52,6 +52,10 @@ public static class AssetBatchService
         return AssetSessionService.ExecuteOperation(() => paths.Select(path =>
         {
             try { return new Item(path, true, operation(path), null, null); }
+            catch (UAssetAPI.UnknownEngineVersionException exception)
+            {
+                return new Item(path, false, null, $"{EngineVersionService.SelectionHint} {exception.Message}", exception.GetType().Name);
+            }
             catch (Exception exception) { return new Item(path, false, null, exception.Message, exception.GetType().Name); }
         }).ToArray());
     }
