@@ -33,7 +33,7 @@ public static class ToolHelpers
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
-        WriteIndented = true,
+        WriteIndented = false,
         IgnoreReadOnlyProperties = false
     };
 

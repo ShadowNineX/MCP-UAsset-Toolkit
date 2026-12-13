@@ -12,9 +12,11 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="../../UAssetAPI/UAssetAPI.Tests/TestAssets/TestEditorAssets/TestSoundClass.uasset" Link="Fixtures/TestSoundClass.uasset" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../UAssetAPI/UAssetAPI.Tests/TestAssets/TestEditorAssets/TestMaterial.uasset" Link="Fixtures/TestMaterial.uasset" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../UAssetAPI/UAssetAPI.Tests/TestAssets/TestManyAssets/Bloodstained/PB_DT_RandomizerRoomCheck.uasset" Link="Fixtures/DataTable.uasset" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../UAssetAPI/UAssetAPI.Tests/TestAssets/TestUE5_4/BlankGame/BlankGame_Dumper-7.usmap" Link="Fixtures/Test.usmap" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../UAssetAPI/UAssetAPI.Tests/TestAssets/TestManyAssets/Clay/Clay.usmap" Link="Fixtures/Clay.usmap" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../UAssetAPI/UAssetAPI.Tests/TestAssets/TestManyAssets/Clay/Clay/Content/FirstPerson/Blueprints/Boomerang.*" Link="Fixtures/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../UAssetAPI/UAssetAPI.Tests/TestAssets/TestManyAssets/Clay/Engine/Content/EngineResources/WhiteSquareTexture.*;../../UAssetAPI/UAssetAPI.Tests/TestAssets/TestManyAssets/Clay/Engine/Content/BasicShapes/Cube.*" Link="Fixtures/Media/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../docs/TOOLS.md" Link="Fixtures/TOOLS.md" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

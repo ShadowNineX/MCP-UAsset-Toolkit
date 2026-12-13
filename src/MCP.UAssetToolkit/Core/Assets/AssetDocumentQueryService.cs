@@ -46,8 +46,15 @@ public static class AssetDocumentQueryService
     {
         public bool Matches(string query) =>
             Path.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-            (HasLeft && Render(Left).Contains(query, StringComparison.OrdinalIgnoreCase)) ||
-            (HasRight == true && Render(Right).Contains(query, StringComparison.OrdinalIgnoreCase));
+            (HasLeft && Contains(Left, query)) ||
+            (HasRight == true && Contains(Right, query));
+
+        private static bool Contains(JsonNode? node, string query)
+        {
+            if (node is JsonValue value && value.TryGetValue<string>(out var text) &&
+                text.Contains(query, StringComparison.OrdinalIgnoreCase)) return true;
+            return Render(node).Contains(query, StringComparison.OrdinalIgnoreCase);
+        }
     }
 
     private static DocumentQueryPage Page(IEnumerable<Candidate> items, string query, int offset, int limit)

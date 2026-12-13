@@ -29,6 +29,27 @@ public static class AssetDependencyService
 {
     private const string ExportHeaderCategory = "exportHeader";
 
+    // Removing a table row shifts every later index of the same sign. Do not silently
+    // redirect known references. Unknown serialized data cannot be remapped safely.
+    internal static void EnsureRemovalSafe(UAsset asset, int removed)
+    {
+        bool Affected(int index) => removed > 0 ? index >= removed : index <= removed;
+        var dependencies = new List<AssetDependency>();
+        for (var i = 1; i <= asset.Exports.Count; i++)
+        {
+            if (i == removed) continue;
+            dependencies.Clear();
+            AddExportDependencies(dependencies, asset, i);
+            if (dependencies.Any(item => item.RawIndex is int index && Affected(index)))
+                throw new InvalidOperationException($"Removal would invalidate a package reference in export {i}. Inspect get_asset_dependencies first.");
+        }
+        for (var i = 1; i <= asset.Imports.Count; i++)
+        {
+            if (-i != removed && Affected(asset.Imports[i - 1].OuterIndex?.Index ?? 0))
+                throw new InvalidOperationException($"Removal would invalidate the outer of import {i}. Inspect get_asset_dependencies first.");
+        }
+    }
+
     public static AssetDependencyPage GetDependencies(AssetSession session, int? exportIndex = null, int offset = 0, int limit = 100)
     {
         ArgumentNullException.ThrowIfNull(session);

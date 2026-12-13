@@ -24,7 +24,17 @@ public static class AssetAnalysisTools
     public static Task<string> GetClassMetadataAsync(string filePath, int exportIndex) => ToolHelpers.ExecuteAsync(() =>
         ToolHelpers.FormatSuccess(AssetAnalysisService.GetClassMetadata(AssetSessionService.GetOrLoadSession(filePath).Asset, exportIndex)));
 
-    [McpServerTool, Description("Inspect a bounded page of parsed Kismet expressions in a struct, class or function export. Export index is 1-based and expression offset is 0-based. Includes bounded native structured JSON; oversized or unsupported values are identified as omitted.")]
-    public static Task<string> GetKismetExpressionsAsync(string filePath, int exportIndex, int offset = 0, int limit = 25) => ToolHelpers.ExecuteAsync(() =>
-        ToolHelpers.FormatSuccess(AssetAnalysisService.GetScript(AssetSessionService.GetOrLoadSession(filePath).Asset, exportIndex, offset, limit)));
+    [McpServerTool, Description("Inspect top-level Kismet expressions. Export index is 1-based, offset is 0-based. Set includeNative=false for compact summaries. Follow nextOffset while hasMore. Retry an omitted item at its index with limit=1 for the full page budget. Use get_kismet_links to search nested references.")]
+    public static Task<string> GetKismetExpressionsAsync(string filePath, int exportIndex, int offset = 0, int limit = 25, bool includeNative = true) => ToolHelpers.ExecuteAsync(() =>
+        ToolHelpers.FormatSuccess(AssetAnalysisService.GetScript(AssetSessionService.GetOrLoadSession(filePath).Asset, exportIndex, offset, limit, includeNative)));
+
+    [McpServerTool, Description("Find nested Blueprint references by receiver, member, owner or token. Choose kind all, context, call, property, delegate, object or jump. Export index is 1-based. Follow nextOffset while hasMore. Use expressionIndex as get_kismet_expressions offset. skipBytes is a null-context bytecode skip.")]
+    public static Task<string> GetKismetLinksAsync(KismetAnalysisService analysis, string filePath, int exportIndex,
+        string kind = "all", string? query = null, int offset = 0, int limit = 25) => ToolHelpers.ExecuteAsync(() =>
+        ToolHelpers.FormatSuccess(analysis.ForExport(filePath, exportIndex).Filter(kind, query).Page(offset, limit)));
+
+    [McpServerTool, Description("Find a symbol or token across all parsed Blueprint functions in one asset. Returns exportIndex and expressionIndex for follow-up. Set kind as in get_kismet_links. Raw or partial scripts set incomplete. Follow nextOffset while hasMore. Limit 1 to 100.")]
+    public static Task<string> SearchKismetReferencesAsync(KismetAnalysisService analysis, string filePath, string query,
+        string kind = "all", int offset = 0, int limit = 25) => ToolHelpers.ExecuteAsync(() =>
+        ToolHelpers.FormatSuccess(analysis.Search(filePath, query, kind, offset, limit)));
 }

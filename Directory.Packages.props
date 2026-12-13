@@ -10,6 +10,7 @@
     <PackageVersion Include="CUE4Parse" Version="1.2.2.202612" />
     <PackageVersion Include="CUE4Parse-Conversion" Version="1.2.2.202612" />
     <PackageVersion Include="ModelContextProtocol.Core" Version="2.4.1" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
     <!-- The converter pins 3.1.12. Keep ImageSharp transitive and use the patched 3.x line. -->
     <PackageVersion Include="SixLabors.ImageSharp" Version="3.2.1" />
     <!-- The alternate resolver also restores the netstandard dependencies. -->

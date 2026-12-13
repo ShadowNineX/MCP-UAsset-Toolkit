@@ -29,16 +29,23 @@ public static class AssetStructureTools
             var session = AssetSessionService.GetOrLoadSession(filePath);
             var asset = session.Asset;
 
+            ArgumentException.ThrowIfNullOrWhiteSpace(objectName);
+            ArgumentException.ThrowIfNullOrWhiteSpace(exportType);
+            ExportEditingService.ValidatePackageIndex(asset, classIndex);
+            ExportEditingService.ValidatePackageIndex(asset, outerIndex);
             Export newExport = exportType.ToLowerInvariant() switch
             {
-                "rawexport" => new RawExport(new byte[0], asset, new byte[0]),
-                "classexport" => new ClassExport(asset, new byte[0]),
-                _ => new NormalExport(asset, new byte[0])
+                "rawexport" => new RawExport([], asset, []),
+                "classexport" => new ClassExport(asset, []),
+                "normalexport" => new NormalExport(asset, []) { Data = [] },
+                _ => throw new ArgumentException("Choose NormalExport, RawExport or ClassExport.", nameof(exportType))
             };
 
             newExport.ObjectName = new FName(asset, objectName);
             newExport.ClassIndex = new FPackageIndex(classIndex);
             newExport.OuterIndex = new FPackageIndex(outerIndex);
+            newExport.SuperIndex = new FPackageIndex(0);
+            newExport.TemplateIndex = new FPackageIndex(0);
 
             asset.Exports.Add(newExport);
             var newIndex = asset.Exports.Count;
@@ -73,6 +80,10 @@ public static class AssetStructureTools
             var session = AssetSessionService.GetOrLoadSession(filePath);
             var asset = session.Asset;
 
+            ArgumentException.ThrowIfNullOrWhiteSpace(classPackage);
+            ArgumentException.ThrowIfNullOrWhiteSpace(className);
+            ArgumentException.ThrowIfNullOrWhiteSpace(objectName);
+            ExportEditingService.ValidatePackageIndex(asset, outerIndex);
             var import = new Import(
                 classPackage: new FName(asset, classPackage),
                 className: new FName(asset, className),
@@ -119,6 +130,7 @@ public static class AssetStructureTools
                 return ToolHelpers.FormatError($"Export index {sourceExportIndex} is out of range (1-{asset.Exports.Count})");
             }
 
+            ArgumentException.ThrowIfNullOrWhiteSpace(newObjectName);
             var srcExport = asset.Exports[sourceExportIndex - 1];
             var cloned = (Export)srcExport.Clone();
 

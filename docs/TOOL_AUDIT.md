@@ -1,9 +1,12 @@
 # Useful-tool audit
 
-The audit compared the original 71 MCP tools with the pinned UAssetAPI source, installed CUE4Parse APIs, and installed `retoc_cli 0.1.5` command help/source. The stdio executable now exposes **121 tools**. These include the [workflow guides](CAPABILITIES.md#built-in-guides), live version selection, document search and comparison, class and Kismet inspection, mapping defaults, package metadata, localization and media conversion. Schema tests compare [the catalog](TOOLS.md) against live assembly discovery.
+The audit compared the original 71 MCP tools with the pinned UAssetAPI source, installed CUE4Parse APIs, and `retoc_cli 0.1.5`. The stdio executable now exposes **126 tools**. Schema tests compare [the catalog](TOOLS.md) against live discovery. A separate stdio test invokes every tool, using valid fixtures and deliberate rejection cases. The native retoc integration tests require a local executable.
 
 | Area | Added workflows | Verification |
 | --- | --- | --- |
+| Blueprints | Filter nested references in one script or across functions, then page the original expressions | Real mapped UE5 Blueprint and synthetic tests for field paths, signed indices, empty return pointers, dynamic jumps, switch cases, malformed trees and continuation |
+| Material and object inspection | Read cached defaults and local overrides, inspect available graph exports, search JSON leaves and retrieve a subtree | Editor graph fixture, modern and legacy parameter layouts, Unicode, oversized values and escaped JSON pointers |
+| IoStore search | Page filtered retoc listings beyond the ordinary command output cap | Controlled subprocess with 9,000 entries, line and page limits, cancellation and native container round-trip |
 | DataTables | Named row listing/reading/copying, existing primitive-value updates, and row removal | Real UE4.18 DataTable fixture; independent row copies; save/reload; enum/FText metadata; invalid request rollback |
 | Asset documents | Ordered atomic add/replace/remove/copy/move/test batches; preview; per-file bulk patch/validation; template-session cloning | Real asset fixture; late-failure rollback; protected metadata/type allowlist; untouched subtree checks; no implicit disk writes |
 | Dependencies | Signed-index resolution for headers, dependency maps, serialization ordering, soft and extra package references | Explicit valid/invalid/null references, filtering/pagination, JSON output, clean session state |

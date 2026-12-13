@@ -4,6 +4,7 @@ using MCP_UAsset_Toolkit.Source.Tools.Common;
 using ModelContextProtocol.Server;
 using UAssetAPI;
 using UAssetAPI.ExportTypes;
+using UAssetAPI.UnrealTypes;
 
 namespace MCP_UAsset_Toolkit.Source.Tools;
 
@@ -55,7 +56,7 @@ public static class AssetDataTools
         });
     }
 
-    [McpServerTool, Description("List all exports in a .uasset file")]
+    [McpServerTool, Description("List all exports in a .uasset file. For large assets use search_exports with an empty query and pagination.")]
     public static Task<string> ListExportsAsync(
         [Description("Full path to the .uasset file")]
         string filePath)
@@ -69,10 +70,8 @@ public static class AssetDataTools
                 index = index + 1,
                 objectName = export.ObjectName.ToString(),
                 outerIndex = export.OuterIndex.Index,
-                classIndex = export.ClassIndex.Index,
-                className = export.ClassIndex.IsImport()
-                    ? export.ClassIndex.ToImport(asset).ObjectName.ToString()
-                    : "Class",
+                classIndex = export.ClassIndex?.Index ?? 0,
+                className = ResolveClassName(asset, export.ClassIndex),
                 superIndex = export.SuperIndex.Index,
                 templateIndex = export.TemplateIndex.Index,
                 exportType = export.GetType().Name,
@@ -102,7 +101,7 @@ public static class AssetDataTools
         });
     }
 
-    [McpServerTool, Description("List all imports in a .uasset file")]
+    [McpServerTool, Description("List all imports in a .uasset file. For large assets use search_imports with an empty query and pagination.")]
     public static Task<string> ListImportsAsync(
         [Description("Full path to the .uasset file")]
         string filePath)
@@ -164,7 +163,7 @@ public static class AssetDataTools
         });
     }
 
-    [McpServerTool, Description("Get the name map (string table) from a .uasset file")]
+    [McpServerTool, Description("Get the name map (string table) from a .uasset file. For large assets use search_name_map with an empty query and pagination.")]
     public static Task<string> GetNameMapAsync(
         [Description("Full path to the .uasset file")]
         string filePath)
@@ -211,9 +210,8 @@ public static class AssetDataTools
             {
                 index = exportIndex,
                 objectName = export.ObjectName.ToString(),
-                className = export.ClassIndex.IsImport()
-                    ? export.ClassIndex.ToImport(asset).ObjectName.ToString()
-                    : "Class",
+                classIndex = export.ClassIndex?.Index ?? 0,
+                className = ResolveClassName(asset, export.ClassIndex),
                 exportType = export.GetType().Name,
                 serialSize = export.SerialSize,
                 serialOffset = export.SerialOffset,
@@ -252,8 +250,7 @@ public static class AssetDataTools
             var nameMap = session.Asset.GetNameMapIndexList();
 
             var candidates = nameMap
-                .Select((name, index) => new { index, value = name?.Value ?? string.Empty })
-                .ToList();
+                .Select((name, index) => new { index, value = name?.Value ?? string.Empty });
 
             var results = AssetSearch.Search(candidates, query, static candidate => new[] { candidate.value }, offset, limit, useRegex);
 
@@ -295,8 +292,7 @@ public static class AssetDataTools
                     className = imp.ClassName.ToString(),
                     classPackage = imp.ClassPackage.ToString(),
                     outerIndex = imp.OuterIndex.Index
-                })
-                .ToList();
+                });
 
             var results = AssetSearch.Search(
                 candidates,
@@ -341,12 +337,10 @@ public static class AssetDataTools
                 {
                     index = index + 1,
                     objectName = exp.ObjectName.ToString(),
-                    className = exp.ClassIndex.IsImport()
-                        ? exp.ClassIndex.ToImport(asset).ObjectName.ToString()
-                        : "Class",
+                    classIndex = exp.ClassIndex?.Index ?? 0,
+                    className = ResolveClassName(asset, exp.ClassIndex),
                     exportType = exp.GetType().Name
-                })
-                .ToList();
+                });
 
             var results = AssetSearch.Search(
                 candidates,
@@ -367,5 +361,23 @@ public static class AssetDataTools
                 hasMore = results.HasMore
             });
         });
+    }
+
+    private static string ResolveClassName(UAsset asset, FPackageIndex? classIndex)
+    {
+        const string unresolved = "Unresolved";
+        var index = classIndex?.Index ?? 0;
+        if (index == 0) return "Class";
+        if (index < 0)
+        {
+            var importIndex = -(long)index - 1;
+            return importIndex < asset.Imports.Count
+                ? asset.Imports[(int)importIndex].ObjectName?.ToString() ?? unresolved
+                : unresolved;
+        }
+        var exportIndex = (long)index - 1;
+        return exportIndex < asset.Exports.Count
+            ? asset.Exports[(int)exportIndex].ObjectName?.ToString() ?? unresolved
+            : unresolved;
     }
 }

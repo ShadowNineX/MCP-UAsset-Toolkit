@@ -1,4 +1,5 @@
 using CUE4Parse.FileProvider;
+using CUE4Parse.FileProvider.Objects;
 using CUE4Parse.UE4.Versions;
 
 namespace MCP_UAsset_Toolkit.Source.Models;
@@ -24,6 +25,16 @@ public sealed class ArchiveSession : IDisposable
     public DateTime CreatedAt { get; } = DateTime.UtcNow;
     public DateTime LastAccessedAt { get; set; } = DateTime.UtcNow;
     public bool IsDisposed { get; private set; }
+    internal Dictionary<string, List<GameFile>>? GamePaths { get; set; }
+    internal string[]? PackagePaths { get; set; }
+    internal string[]? FilePaths { get; set; }
+
+    internal void InvalidatePaths()
+    {
+        GamePaths = null;
+        FilePaths = null;
+        PackagePaths = null;
+    }
 
     public void ThrowIfDisposed()
     {

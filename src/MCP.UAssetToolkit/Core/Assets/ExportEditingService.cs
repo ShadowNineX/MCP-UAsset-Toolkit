@@ -13,7 +13,8 @@ public static class ExportEditingService
             throw new ArgumentOutOfRangeException(nameof(exportIndex), $"Export index must be between 1 and {asset.Exports.Count}.");
 
         // Validate everything before changing the export or adding names.
-        foreach (var index in new[] { update.OuterIndex, update.ClassIndex, update.SuperIndex, update.TemplateIndex })
+        ValidateOuter(asset, exportIndex, update.OuterIndex);
+        foreach (var index in new[] { update.ClassIndex, update.SuperIndex, update.TemplateIndex })
             ValidatePackageIndex(asset, index);
         EObjectFlags? flags = update.ObjectFlags == null ? null : Enum.Parse<EObjectFlags>(update.ObjectFlags, ignoreCase: true);
         if (update.ObjectName != null)
@@ -42,6 +43,17 @@ public static class ExportEditingService
     {
         if (index > asset.Exports.Count || index < -asset.Imports.Count)
             throw new ArgumentOutOfRangeException(nameof(index), index, "Package index does not refer to an existing import or export.");
+    }
+
+    internal static void ValidateOuter(UAsset asset, int sourceIndex, int? index)
+    {
+        var seen = new HashSet<int> { sourceIndex };
+        while (index is int current && current != 0)
+        {
+            ValidatePackageIndex(asset, current);
+            if (!seen.Add(current)) throw new ArgumentException("The selected outer would create an ownership cycle.", nameof(index));
+            index = current > 0 ? asset.Exports[current - 1].OuterIndex?.Index : asset.Imports[-current - 1].OuterIndex?.Index;
+        }
     }
 
     private static void Apply<T>(T? value, Action<T> setter, string name, List<string> changes) where T : struct

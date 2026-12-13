@@ -26,6 +26,10 @@ public static class RetocTools
     public static Task<string> InspectIoStoreAsync(string utocPath, [Description("One of: info, list, verify.")] string action = "info", RetocOptions? options = null, CancellationToken cancellationToken = default) =>
         ExecuteAsync(async () => FormatCommand(await RetocService.InspectAsync(utocPath, action, options, cancellationToken), $"retoc {action} completed"));
 
+    [McpServerTool(Name = "search_iostore_entries"), Description("Stream and page nonempty raw output lines from retoc list --path for an unencrypted .utoc. query is a case-insensitive substring. Oversized lines are counted and skipped. For AES inputs use inspect_iostore action=list.")]
+    public static Task<string> SearchIoStoreEntriesAsync(string utocPath, string? query = null, long offset = 0, int limit = 25, RetocOptions? options = null, CancellationToken cancellationToken = default) =>
+        ExecuteAsync(async () => ToolHelpers.FormatSuccess(await RetocService.SearchEntriesAsync(utocPath, query, offset, limit, options, cancellationToken)));
+
     [McpServerTool, Description("Convert a Zen IoStore input (.utoc or Paks directory) to a new legacy .pak. Existing output is refused; the conversion stages beside the output and leaves inputs untouched.")]
     public static Task<string> ConvertToLegacyAsync(string inputPath, string outputPakPath, RetocOptions? options = null, CancellationToken cancellationToken = default) =>
         ExecuteAsync(async () =>

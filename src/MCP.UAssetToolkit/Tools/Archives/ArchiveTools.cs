@@ -8,7 +8,7 @@ namespace MCP_UAsset_Toolkit.Source.Tools;
 [McpServerToolType]
 public static class ArchiveTools
 {
-    [McpServerTool, Description("Open an Unreal archive or loose-package directory with CUE4Parse. game must be a CUE4Parse EGame value such as GAME_UE4_27.")]
+    [McpServerTool, Description("Open an Unreal archive or loose-package directory with CUE4Parse. Supply an engine version such as 4.27 or a profile from list_archive_games.")]
     public static Task<string> OpenArchiveSessionAsync(string directory, string game, bool recursive = false, string? mappingsPath = null) => ToolHelpers.ExecuteAsync(() => ToolHelpers.FormatSuccess(ArchiveService.Describe(ArchiveService.Open(directory, game, recursive, mappingsPath)), "Archive session opened"));
     [McpServerTool, Description("List active CUE4Parse archive sessions, including mounted and unmounted archive metadata and required key GUIDs. AES key values are never returned.")]
     public static Task<string> ListArchiveSessionsAsync() => ToolHelpers.ExecuteAsync(() => ToolHelpers.FormatSuccess(new { count = ArchiveService.GetAll().Count, sessions = ArchiveService.GetAll().Select(ArchiveService.Describe).ToArray() }));

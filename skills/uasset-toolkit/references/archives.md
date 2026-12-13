@@ -1,6 +1,15 @@
-# Browse an archive or export media
+# Browse archives and export content
 
-1. Choose the CUE4Parse game with `list_archive_games`. Use the game's specific entry when known. Otherwise confirm the engine version before choosing a generic entry. The loose-asset default does not configure archives.
-2. Check `list_archive_sessions` for a matching session. For a new session, call `open_archive_session` with `directory`, `game`, and the matching `mappingsPath` when needed. Check mount results before treating an empty search as a missing asset.
-3. Keep the returned `sessionId`. Find a virtual path with `list_archive_files`, then use `list_archive_objects` to identify the object. For a requested conversion, check `get_media_export_options` and send `export_archive_object` a new output directory.
-4. To edit an extracted package, keep its companion files together and select its UAssetAPI engine version separately. Close the archive session when finished with it.
+1. Use `list_archive_games` to select a CUE4Parse profile. When a title has no profile, pass its known engine version as `game`, for example `4.26` or `GAME_UE4_26`. This setting is independent of `set_engine_version` for loose assets.
+2. Check `list_archive_sessions` for a matching session. Otherwise call `open_archive_session` with `directory`, `game`, and matching `mappingsPath` if needed. Keep the returned `sessionId`. Check mount results and required key GUIDs before treating an empty search as a missing asset. Provide the matching key when available, and keep key values out of the response.
+3. Use `list_archive_files` with a focused `query` to find mounted virtual paths. Page until `hasMore` is false. Use the returned virtual path for subsequent calls. `resolve_archive_path` can diagnose path resolution.
+4. `list_archive_package_names` has two modes determined by `virtualPath`. A directory such as `/` or `/Game` returns `kind: directory` and a paginated `packages` list, with optional `query`. A package path returns `kind: package` and its paginated `names` map. Use the mode and returned fields to interpret the result.
+5. Use `get_archive_package_details`, `list_archive_objects`, or a targeted inspection tool before requesting full JSON. `read_package_exports` uses both a page limit and a JSON character budget. When it returns `nextOffset`, use that continuation. If `continuationBlocked` is true, the export did not fit. Increase `maxJsonCharacters`, extract the package, or skip the oversized export only when appropriate for the task.
+
+Use `search_archive_object` to find properties by name or value. Pass an untruncated `pointer` from a match to `read_archive_object` for that subtree. Use full mounted paths when aliases are ambiguous, and append a slash if a folder and a package share a name.
+
+For materials, call `get_archive_material_expressions` with `sessionId`, the material package `virtualPath`, and `objectName`. Filter with `query` and follow `page.nextOffset` while `page.hasMore` is true. In `parameters` mode, check `Source`, `GuidAligned`, `ValueAligned` and `ValueOmitted`. Local overrides and cached defaults are separate. Inspect the parent yourself for inherited values. Use `nodes` for directly owned expression exports. Cooked assets can omit editor graphs. Never infer connections from parameter GUIDs.
+
+For media conversion, inspect `get_media_export_options`, select the requested output mode in `export_archive_object`, and supply an output directory. To edit an extracted package, use `extract_archive_file` and keep its companion files together. Select the UAssetAPI engine version separately before opening it. Close archive sessions when finished.
+
+For IoStore operations check `retoc_status`. Use `search_iostore_entries` to page a filtered unencrypted `.utoc` listing and check `oversizedLineCount`. Use `inspect_iostore` for info, verification or encrypted lists. Retoc conversions need fresh output paths. Confirm the target version before conversion and keep source files intact.

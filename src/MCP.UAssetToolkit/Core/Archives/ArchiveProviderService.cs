@@ -12,7 +12,8 @@ public static class ArchiveProviderService
     public static object ListGames(string? query = null, int offset = 0, int limit = 100)
     {
         ArchiveQueryService.ValidatePage(offset, limit);
-        var names = Enum.GetNames<EGame>().Where(name => string.IsNullOrWhiteSpace(query) || name.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+        var filter = ArchiveService.NormalizeProfile(query ?? "");
+        var names = Enum.GetNames<EGame>().Where(name => name.Contains(filter, StringComparison.OrdinalIgnoreCase)).ToArray();
         var page = names.Skip(offset).Take(limit).ToArray();
         return new { count = page.Length, totalCount = names.Length, offset, limit, hasMore = page.Length > 0 && offset < names.Length - page.Length, games = page };
     }
@@ -58,8 +59,8 @@ public static class ArchiveProviderService
         {
             session.ThrowIfDisposed();
             session.LastAccessedAt = DateTime.UtcNow;
-            var normalizedPath = session.Provider.FixPath(virtualPath);
-            var found = session.Provider.TryGetGameFile(virtualPath, out var file);
+            var normalizedPath = ArchivePaths.Normalize(virtualPath);
+            var found = ArchivePaths.TryFindFile(session, virtualPath, out var file);
             return new { virtualPath, normalizedPath, found, resolvedPath = file?.Path };
         }
     }
@@ -74,7 +75,7 @@ public static class ArchiveProviderService
         {
             session.ThrowIfDisposed();
             session.LastAccessedAt = DateTime.UtcNow;
-            if (!session.Provider.TryGetGameFile(virtualPath, out var file)) throw new FileNotFoundException($"Virtual file not found: {virtualPath}");
+            var file = ArchiveQueryService.RequireFile(session, virtualPath);
             if (file.Size < 0 || file.Size > MaxFileBytes) throw new InvalidOperationException($"Virtual file exceeds the {MaxFileBytes} byte read limit.");
             var data = session.Provider.SaveAsset(file);
             if (data.Length > MaxFileBytes) throw new InvalidOperationException($"Virtual file exceeds the {MaxFileBytes} byte read limit.");
@@ -123,7 +124,7 @@ public static class ArchiveProviderService
         }
     }
 
-    public static object ListNames(string sessionId, string virtualPath, int offset = 0, int limit = 100)
+    public static object ListNames(string sessionId, string virtualPath, int offset = 0, int limit = 100, string? query = null)
     {
         ArchiveQueryService.ValidatePage(offset, limit);
         var session = ArchiveService.Get(sessionId);
@@ -131,10 +132,19 @@ public static class ArchiveProviderService
         {
             session.ThrowIfDisposed();
             session.LastAccessedAt = DateTime.UtcNow;
-            var file = ArchiveQueryService.RequirePackageFile(session, virtualPath);
+            if (!ArchivePaths.TryFindFile(session, virtualPath, out var file))
+            {
+                var packages = ArchivePaths.FindPackagesInDirectory(session, virtualPath);
+                if (!ArchivePaths.DirectoryExists(session, virtualPath))
+                    throw new FileNotFoundException($"Mounted package or directory not found: {virtualPath}. Use list_archive_files to find mounted paths.");
+                var (page, totalCount) = ArchivePaths.Page(packages, query, offset, limit);
+                return new { virtualPath, kind = "directory", count = page.Length, totalCount, offset, limit, hasMore = offset < totalCount - page.Length, nextOffset = offset + page.Length, packages = page };
+            }
+            if (!file!.IsUePackage) throw new InvalidOperationException($"Virtual file '{file.Path}' is not an Unreal package.");
+            if (!string.IsNullOrWhiteSpace(query)) throw new ArgumentException("Query filters package paths in a directory. Omit query to read a package name map.", nameof(query));
             var package = session.Provider.LoadPackage(file);
             var names = package.NameMap.Skip(offset).Take(limit).Select((entry, index) => new { index = offset + index, name = entry.Name }).ToArray();
-            return new { virtualPath = file.Path, count = names.Length, totalCount = package.NameMap.Length, offset, limit, hasMore = names.Length > 0 && offset < package.NameMap.Length - names.Length, names };
+            return new { virtualPath = file.Path, kind = "package", count = names.Length, totalCount = package.NameMap.Length, offset, limit, hasMore = names.Length > 0 && offset < package.NameMap.Length - names.Length, names };
         }
     }
 

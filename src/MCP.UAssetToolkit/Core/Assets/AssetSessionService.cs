@@ -96,6 +96,7 @@ public static class AssetSessionService
         lock (SessionLock)
         {
             EnsureCanDiscard(GetSession(fullPath), discardChanges: false);
+            AssetJsonMetadata.Validate(json);
             var asset = UAsset.DeserializeJson(json);
             asset.FilePath = fullPath;
             if (saveToDisk) WriteAsset(asset, fullPath);

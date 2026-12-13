@@ -17,6 +17,8 @@ The [tool catalog](TOOLS.md) lists the available operations. The [tool audit](TO
 | Read/edit dependencies, soft package references, package fields and custom versions | Resolved dependency reports plus JSON pointers into the corresponding document members |
 | Atomic, guarded, and multi-asset edits | `patch_asset_document_batch`, `batch_patch_assets`, `batch_validate_assets`; `clone_asset_session` starts a new package from a loaded template |
 | Raw export bytes, extra bytes, script bytecode | `get_export_bytes`, `set_export_bytes`; script writes require logical `scriptBytecodeSize` |
+| Trace Blueprint calls, fields, delegates and jumps | `search_kismet_references`, `get_kismet_links`, `get_kismet_expressions` |
+| Inspect material parameters and available expression nodes | `get_archive_material_expressions` |
 | Replace names throughout references | `replace_name_references` preserves name-map positions |
 | Verify serialization and original binary equality | `validate_asset` checks a copy; edited assets normally differ from disk |
 | Missing-name repair on save | Bounded UAssetGUI-style retry using the missing name reported by UAssetAPI |
@@ -98,7 +100,7 @@ To give one file its own engine version, mappings, and struct types, pass these 
 
 For selective parsing, set `options.skipExports` to 1-based indices to read as raw bytes. `forceReadExports` overrides individual skips. Supply empty arrays on a forced reload to clear selections. `loadUexp` defaults to true. Use `list_loaded_mappings`, `search_mapping_properties` and `clear_mappings` to inspect and manage the mapping cache.
 
-Use `search_asset_document` to find JSON pointers, then `compare_asset_documents` to compare two sessions, including unsaved edits. Inspect Blueprints with `get_class_metadata` and `get_kismet_expressions`. Look up versions with `search_custom_versions` and `list_default_custom_versions`.
+Use `search_asset_document` to find JSON pointers, then `compare_asset_documents` to compare two sessions, including unsaved edits. Use [Blueprint inspection](#blueprint-inspection) for function references. Look up versions with `search_custom_versions` and `list_default_custom_versions`.
 
 An existing session is reused unless `forceReload` is true. Reloading a dirty session also requires `discardChanges: true`. JSON imports with `saveToDisk: false` remain dirty and can be edited/saved before the target file exists.
 
@@ -123,6 +125,16 @@ To change export metadata, supply `filePath`, a one-based `exportIndex`, and an 
 }
 ```
 
+## Blueprint inspection
+
+1. For a loose asset, check `get_engine_version` and open it with the project's version and mappings. Use `search_kismet_references` with `filePath` and a symbol or token in `query` to search all parsed functions. To find an export by name, use `search_exports`.
+2. With a one-based `exportIndex`, use `get_kismet_links` for one script. Filter by `kind` using `context`, `call`, `property`, `delegate`, `object`, `jump` or `all`. A context and its nested call are separate rows. Use `kind: "context"` for receiver and member pairs.
+3. Use a link's zero-based `expressionIndex` as the `offset` in `get_kismet_expressions` with `limit: 1`. Set `includeNative: false` for compact summaries. Continue with the returned `nextOffset` while `hasMore` is true. A single-item request can use the full 32,768-character native budget. Multi-item pages allow 8,192 characters per expression. An omitted expression carries a reason and a `documentPointer` for `read_asset_document`.
+
+An `EX_Context` reads its receiver from `ObjectExpression` and its operation from `ContextExpression`. Its optional `RValuePointer` tells the VM which result to clear on a null receiver. It can be empty for a valid call. `skipBytes` measures bytecode skipped from the nested expression. It cannot identify a C++ member offset.
+
+Direct jump offsets use the VM's script layout. `offsetsVerified` means the visitor completed on a supported layout and its byte count matched the script header. Destination indices appear only for matching top-level expression boundaries. Computed jumps may remain dynamic. Check `parsed`, `incomplete`, `issue` and `targetResolution` before drawing conclusions. A resolved import identifies a name in this package, without loading external code.
+
 ## Nested JSON editing
 
 Read the relevant subtree first. JSON pointers use **zero-based** array positions, unlike the dedicated import/export tools, which use **one-based** indices. Examples include `/Exports/0`, `/Exports/0/Data`, `/DependsMap`, `/SoftPackageReferenceList`, and `/FolderName`. JSON field names are case-sensitive; inspect the actual asset to learn its layout.
@@ -140,7 +152,7 @@ Read the relevant subtree first. JSON pointers use **zero-based** array position
 
 Complex typed nodes can be copied from a document read. `get_asset_document_schema` lists exact allowed UAssetAPI property/export `$type` names for creating new nodes. Arbitrary .NET type metadata is rejected. File paths, parser options, mapping context, and split-file mode are protected. Invalid JSON, unknown fields ignored by the library, invalid pointers, or unserializable changes fail before the session is replaced.
 
-Structural editing is low-level: deleting/inserting top-level imports or exports can change package indices. Neither the original structure tools nor JSON patching automatically rewrite all references. Prefer append/copy where possible, inspect dependencies, validate, and test the result in the target game. Successful serialization cannot prove game compatibility.
+Adding or deleting imports and exports can change package indices. The removal tools reject changes that would invalidate known header or dependency-map references. Opaque bytes, script references and arbitrary JSON patches can still contain indices that require manual review. Prefer append or copy where possible, inspect dependencies, validate, and test the result in the target game. Imports check JSON type metadata against the installed UAssetAPI types before loading or writing.
 
 ## Atomic and bulk edits
 
@@ -171,18 +183,24 @@ Mapping enum tools provide deterministic name/value pagination. Diagnostics expo
 
 ## Archive workflow
 
-1. `open_archive_session` with the directory containing `.pak` or `.utoc/.ucas` files and the CUE4Parse game enum, for example `GAME_UE5_4`. Set `recursive` only when needed.
+1. Call `open_archive_session` with the directory containing `.pak` or `.utoc/.ucas` files. For `game`, supply a known engine version such as `5.4` or a CUE4Parse profile from `list_archive_games`. There is no toolkit-specific list of game titles. Supply matching `mappingsPath` when unversioned assets require it.
 2. Inspect the returned mounted/unmounted archives and required key GUIDs. Use `submit_archive_key` when a key is required. Responses do not include key values.
-3. Use `list_archive_files` with `query`, `offset`, and `limit` to find virtual paths.
-4. `read_package_exports` reads parsed export JSON. A size-blocked export gives an actionable response; extract it when JSON is too large.
+3. Use `list_archive_files` for mounted files or `list_archive_package_names` for packages. With a directory, the latter returns `kind: "directory"` and a filtered `packages` page. Use `/` for all packages and `/Game` for project content. A full package path returns `kind: "package"` and its zero-based `names` map. Use exact mounted paths for ambiguous aliases and a trailing slash to select a directory.
+4. `read_package_exports` returns JSON with a character budget. If the page fills, continue at `nextOffset`. If `continuationBlocked` is true, the export at `offset` could not fit. Retry with a larger budget, extract it, or use `nextOffset` to skip that entry explicitly.
 5. `extract_archive_file` writes beneath an explicit output directory and includes available package companions. It refuses existing targets unless `overwrite` is true, and rejects unsafe paths/reparse points.
 6. Edit loose assets with UAssetAPI tools and save them. Use `create_pak_from_directory` to build a new `.pak` from the staging directory.
 
 Use `list_archive_objects` for a package's object names/types and `read_archive_object` for one exact object name, avoiding a full JSON export response. `get_archive_file_info` reports virtual-file and available backing-container metadata. Object JSON has a configurable output cap; oversized objects return an actionable blocked response. `configure_archive_read_options` changes only the selected provider's script/shader/Nanite/reference/lazy-read flags; omitted nullable options preserve current values. Configure them before loading packages. `get_archive_read_options` reports their current state.
 
+Use `search_archive_object` with a session, virtual path, exact object name and query to find bounded previews and JSON pointers. Pass an untruncated `pointer` to `read_archive_object` to retrieve that subtree. Focused queries support source objects up to 10 million JSON characters.
+
 Extraction's byte limit is an output limit. CUE4Parse may allocate decompressed package/companion buffers before the final total can be checked. Large or malformed archives therefore still require appropriate process memory limits.
 
 ## Media and archive metadata
+
+For materials, use `get_archive_material_expressions` with the session, package path, and exact object name. The default `kind` is `parameters`. Filter by name and follow `page.nextOffset` while `page.hasMore` is true. Scalar, vector and texture records distinguish cached defaults from local instance overrides. Check the alignment and omission flags before using values or GUIDs. Parent materials are separate packages and are not merged.
+
+Use `kind: "nodes"` to inspect serialized expression exports directly owned by the material. `graph: "unavailable"` means no such exports were found. Cooked packages can retain parameter data while omitting the editor graph. The toolkit cannot reconstruct missing wires from parameter GUIDs.
 
 Use `get_archive_package_details`, `list_archive_package_imports`, and `list_archive_package_names` on a mounted package. `resolve_archive_path` checks path normalization. `read_archive_file_bytes` returns base64 pages of up to 256 KiB for files up to 4 MiB. To read localized text, use `list_archive_languages`, `load_archive_localization`, `get_archive_localization_info`, and `get_archive_localized_string`.
 
@@ -202,6 +220,8 @@ For conversion, call `list_archive_objects` and choose an exact name. Check `get
 The target directory must be new. Modes include `auto`, `audio`, `embedded`, and `json`. Native exporters handle supported textures, meshes, animations, materials, audio, and scene objects. Support depends on the class, format, codec, and available companion files. The toolkit checks generated paths, stages up to 256 objects and 1,024 files, and checks `options.maxBytes` before publishing. The 512 MiB maximum applies to final output. Decoding and temporary files may use more space. Export referenced media separately if a model needs external resources.
 
 ## Optional retoc
+
+For a large, unencrypted container, `search_iostore_entries` streams the output of `retoc list --path`. It filters lines with a case-insensitive `query` before paging. Follow `nextOffset` while `hasMore` is true. The page holds up to 100 lines within a 48 KiB character budget. `oversizedLineCount` reports lines longer than 4,096 characters that were excluded from the count. For encrypted inputs use `inspect_iostore` with `action: "list"`.
 
 `retoc_status` checks `retoc.exe` on Windows `PATH`, or an explicit `retocPath`. No automatic download or installation occurs. Missing/unlaunchable retoc responses explain how to install it from [official retoc releases](https://github.com/trumank/retoc/releases). The integration was inspected against **retoc_cli 0.1.5**.
 

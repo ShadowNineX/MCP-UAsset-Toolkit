@@ -88,6 +88,10 @@ public static class ArchiveService
                 // Some CUE4Parse validation exceptions include the supplied key. Never pass those through MCP output.
                 throw new InvalidOperationException("AES key was rejected. Verify its format and that it matches the requested GUID.");
             }
+            finally
+            {
+                session.InvalidatePaths();
+            }
         }
     }
 
@@ -117,15 +121,14 @@ public static class ArchiveService
         {
             session.ThrowIfDisposed();
             session.LastAccessedAt = DateTime.UtcNow;
-            var matches = session.Provider.Files.Keys
-                .Where(path => string.IsNullOrWhiteSpace(query) || path.Contains(query, StringComparison.OrdinalIgnoreCase))
-                .OrderBy(path => path, StringComparer.OrdinalIgnoreCase).ToArray();
-            var page = matches.Skip(offset).Take(limit).Select(path =>
+            var matches = ArchivePaths.SortedFiles(session);
+            var (paths, totalCount) = ArchivePaths.Page(matches, query, offset, limit);
+            var page = paths.Select(path =>
             {
                 var file = session.Provider.Files[path];
                 return new { virtualPath = path, extension = file.Extension, size = file.Size, isPackage = file.IsUePackage };
             }).ToArray();
-            return new { count = page.Length, totalCount = matches.Length, offset, limit, hasMore = offset + page.Length < matches.Length, files = page };
+            return new { count = page.Length, totalCount, offset, limit, hasMore = offset + page.Length < totalCount, nextOffset = offset + page.Length, files = page };
         }
     }
 
@@ -138,25 +141,37 @@ public static class ArchiveService
         {
             session.ThrowIfDisposed();
             session.LastAccessedAt = DateTime.UtcNow;
-            var package = session.Provider.LoadPackage(virtualPath);
-            var exports = package.GetExports().ToArray();
+            var file = ArchiveQueryService.RequirePackageFile(session, virtualPath);
+            var package = session.Provider.LoadPackage(file);
+            var exports = package.ExportsLazy;
             var page = new List<object>();
             var used = 0;
             var truncated = false;
             var firstOversizedExport = (object?)null;
-            foreach (var (export, index) in exports.Skip(offset).Take(limit).Select((export, index) => (export, index: offset + index)))
+            foreach (var (entry, index) in exports.Skip(offset).Take(limit).Select((entry, index) => (entry, index: offset + index)))
             {
+                var export = entry.Value;
                 var json = JsonConvert.SerializeObject(export, Formatting.None);
                 if (json.Length > maxJsonCharacters - used)
                 {
                     truncated = true;
-                    firstOversizedExport = new { index, name = export.Name, className = export.ExportType, jsonCharacters = json.Length };
+                    if (page.Count == 0) firstOversizedExport = new { index, name = export.Name, className = export.ExportType, jsonCharacters = json.Length };
                     break;
                 }
                 page.Add(new { name = export.Name, className = export.ExportType, json });
                 used += json.Length;
             }
-            return new { virtualPath, count = page.Count, totalCount = exports.Length, offset, limit, hasMore = !truncated && offset + page.Count < exports.Length, truncated, continuationBlocked = truncated, maxJsonCharacters, oversizedExport = firstOversizedExport, message = truncated ? "An export exceeds the response limit. Increase maxJsonCharacters (up to 10000000) or extract the package for offline inspection." : null, exports = page };
+            var blocked = truncated && page.Count == 0;
+            var nextOffset = blocked ? offset + 1 : offset + page.Count;
+            return new { virtualPath = file.Path, count = page.Count, totalCount = exports.Length, offset, limit,
+                hasMore = nextOffset < exports.Length, nextOffset, truncated, continuationBlocked = blocked,
+                maxJsonCharacters, oversizedExport = firstOversizedExport,
+                message = (blocked, truncated) switch
+                {
+                    (true, _) => "An export exceeds the response limit. Increase maxJsonCharacters, extract the package, or skip it using nextOffset.",
+                    (_, true) => "The page reached its response limit. Continue using nextOffset.",
+                    _ => null
+                }, exports = page };
         }
     }
 
@@ -170,7 +185,7 @@ public static class ArchiveService
         {
             session.ThrowIfDisposed();
             session.LastAccessedAt = DateTime.UtcNow;
-            if (!session.Provider.TryGetGameFile(virtualPath, out var file)) throw new FileNotFoundException($"Virtual file not found: {virtualPath}");
+            var file = ArchiveQueryService.RequireFile(session, virtualPath);
             if (file.Size > maxBytes) throw new InvalidOperationException($"Extraction exceeds the {maxBytes} byte limit.");
             var payloads = file.IsUePackage ? session.Provider.SavePackage(file) : new Dictionary<string, byte[]> { [file.Path] = session.Provider.SaveAsset(file) };
             if (payloads.Values.Sum(x => (long)x.Length) > maxBytes) throw new InvalidOperationException($"Extraction exceeds the {maxBytes} byte limit.");
@@ -314,12 +329,22 @@ public static class ArchiveService
     }
 
     private static object DescribeArchive(IAesVfsReader reader) => new { name = reader.Name, path = reader.Path, length = reader.Length, isEncrypted = reader.IsEncrypted, encryptedFileCount = reader.EncryptedFileCount, requiredKeyGuid = reader.IsEncrypted ? reader.EncryptionKeyGuid.ToString() : null, fileCount = reader.Files.Count };
+    internal static string NormalizeProfile(string text)
+    {
+        var value = text.Trim();
+        if (value.StartsWith("GAME_", StringComparison.OrdinalIgnoreCase)) return value;
+        if (value.StartsWith("UE", StringComparison.OrdinalIgnoreCase) && Version.TryParse(value[2..].Trim(), out var ue))
+            return $"UE{ue.Major}_{ue.Minor}";
+        return Version.TryParse(value, out var version) ? $"UE{version.Major}_{version.Minor}" : value;
+    }
+
     private static EGame ParseGame(string game)
     {
         if (string.IsNullOrWhiteSpace(game)) throw new ArgumentException("Game enum is required, for example GAME_UE4_27.", nameof(game));
-        var normalized = game.Trim();
+        var normalized = NormalizeProfile(game);
         if (!normalized.StartsWith("GAME_", StringComparison.OrdinalIgnoreCase)) normalized = "GAME_" + normalized.Replace('.', '_').Replace('-', '_');
-        if (!Enum.TryParse<EGame>(normalized, true, out var result) || !Enum.IsDefined(result)) throw new ArgumentException($"Unsupported CUE4Parse game enum: '{game}'.", nameof(game));
+        if (normalized.Contains(',') || !Enum.TryParse<EGame>(normalized, true, out var result) || !Enum.IsDefined(result))
+            throw new ArgumentException($"Unsupported CUE4Parse profile '{game}'. Use list_archive_games or supply the known engine version, such as 5.4.", nameof(game));
         return result;
     }
     private static void ValidatePage(int offset, int limit)

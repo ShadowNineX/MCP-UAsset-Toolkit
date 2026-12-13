@@ -11,7 +11,8 @@ public static class WorkflowGuides
         "Before reading or editing loose assets, check get_engine_version. Tools can open files implicitly. " +
         "Set the project's known UE version with set_engine_version, or pass options.engineVersion to open_asset. " +
         "Use set_engine_version with filePath to switch one open file. If auto fails, ask for the version instead of guessing. " +
-        "Use load_mappings for default mappings. Archives require a separate game from list_archive_games. " +
+        "Use load_mappings for default mappings. Archives need a separate engine version or profile from list_archive_games. " +
+        "Prefer filtered pages. Use get_kismet_links for Blueprint references and get_archive_material_expressions for material parameters. " +
         "Keep edits in memory until a save is requested. See uasset://guides/start or call get_workflow_guide.";
 
     // Stable MCP resource identifiers shared by clients and the embedded Markdown.
@@ -28,8 +29,8 @@ public static class WorkflowGuides
     [McpServerPrompt(Name = "prepare_asset"), Description("Choose the engine version and property mappings before opening an Unreal asset.")]
     public static string PrepareAsset() => Start;
 
-    [McpServerResource(UriTemplate = EditingUri, Title = "Preview and save asset edits", MimeType = "text/markdown")]
-    [McpServerPrompt(Name = "edit_asset"), Description("Check the asset session, preview edits, validate and save a copy.")]
+    [McpServerResource(UriTemplate = EditingUri, Title = "Inspect Blueprints and safely edit assets", MimeType = "text/markdown")]
+    [McpServerPrompt(Name = "edit_asset"), Description("Inspect assets and Kismet links, preview changes, validate and save a copy.")]
     public static string EditAsset() => Editing;
 
     [McpServerResource(UriTemplate = ArchivesUri, Title = "Archive game selection and media export", MimeType = "text/markdown")]

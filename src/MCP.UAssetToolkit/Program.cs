@@ -2,6 +2,7 @@ using System.Reflection;
 using MCP_UAsset_Toolkit.Source.Services;
 using MCP_UAsset_Toolkit.Source.Tools;
 using MCP_UAsset_Toolkit.Source.Tools.Common;
+using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Server;
 
 namespace MCP_UAsset_Toolkit.Source;
@@ -34,13 +35,15 @@ public static class Program
             return 2;
         }
 
-        var options = CreateServerOptions(assembly, version);
-        await using var server = McpServer.Create(new StdioServerTransport(options), options);
+        await using var services = new ServiceCollection().AddToolkitAnalysis().BuildServiceProvider(
+            new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
+        var options = CreateServerOptions(assembly, version, services);
+        await using var server = McpServer.Create(new StdioServerTransport(options), options, null, services);
         await server.RunAsync();
         return 0;
     }
 
-    private static McpServerOptions CreateServerOptions(Assembly assembly, string version)
+    internal static McpServerOptions CreateServerOptions(Assembly assembly, string version, IServiceProvider services)
     {
         var options = new McpServerOptions
         {
@@ -53,7 +56,7 @@ public static class Program
 
         var types = assembly.GetTypes();
         foreach (var method in Discover<McpServerToolTypeAttribute, McpServerToolAttribute>(types))
-            options.ToolCollection.Add(McpServerTool.Create(method, target: null));
+            options.ToolCollection.Add(McpServerTool.Create(method, target: null, options: new() { Services = services }));
         foreach (var method in Discover<McpServerResourceTypeAttribute, McpServerResourceAttribute>(types))
             options.ResourceCollection.Add(McpServerResource.Create(method, target: null));
         foreach (var method in Discover<McpServerPromptTypeAttribute, McpServerPromptAttribute>(types))

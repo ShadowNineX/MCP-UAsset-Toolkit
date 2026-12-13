@@ -9,7 +9,9 @@ namespace MCP_UAsset_Toolkit.Source.Services;
 
 public static class AssetAnalysisService
 {
-    private static void ValidatePage(int offset, int limit)
+    private const int ScriptPageBudget = 32_768;
+
+    internal static void ValidatePage(int offset, int limit)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(offset);
         if (limit is < 1 or > 100) throw new ArgumentOutOfRangeException(nameof(limit), "Limit must be between 1 and 100.");
@@ -74,37 +76,70 @@ public static class AssetAnalysisService
             classDefaultObject = cls?.ClassDefaultObject?.Index, functionFlags = (structure as FunctionExport)?.FunctionFlags.ToString(), ancestry, ancestryStopped = stopped };
     }
 
-    public static object GetScript(UAsset asset, int exportIndex, int offset, int limit)
+    public static object GetScript(UAsset asset, int exportIndex, int offset, int limit, bool includeNative = true)
     {
         ValidatePage(offset, limit);
         var export = AssetInspectionService.GetExport(asset, exportIndex) as StructExport ?? throw new ArgumentException("Export must be a struct, class, or function export.");
         var script = export.ScriptBytecode;
+        var symbols = new KismetSymbols(asset);
+        var items = new List<object>(limit);
         var truncated = false;
-        var jsonBudget = 32768;
-        var items = (script ?? []).Skip(offset).Take(limit).Select(expr => new
+        var itemBudget = limit == 1 ? ScriptPageBudget : 8_192;
+        var jsonBudget = ScriptPageBudget;
+        foreach (var expr in (script ?? []).Skip(offset).Take(limit))
         {
-            token = expr.Token.ToString(), type = expr.GetType().Name,
-            native = SerializeExpression(asset, expr, ref jsonBudget, ref truncated)
-        }).ToArray();
+            var index = offset + items.Count;
+            var token = expr.Token.ToString();
+            var summary = KismetSymbols.Display(symbols.Resolve(expr).Name);
+            if (!includeNative)
+            {
+                items.Add(new { index, token, summary });
+                continue;
+            }
+            var native = SerializeExpression(asset, expr, itemBudget, ref jsonBudget, out var omitted);
+            if (omitted == "page budget") { truncated = true; break; }
+            if (omitted is null)
+                items.Add(new { index, token, type = expr.GetType().Name, summary, native });
+            else
+            {
+                truncated = true;
+                items.Add(new { index, token, type = expr.GetType().Name, summary, native, omitted,
+                    documentPointer = $"/Exports/{exportIndex - 1}/ScriptBytecode/{index}" });
+            }
+        }
+        var nextOffset = offset + items.Count;
         return new { exportIndex, parsed = script is not null, rawByteCount = export.ScriptBytecodeRaw?.Length ?? 0, export.ScriptBytecodeSize,
-            offset, total = script?.Length ?? 0, hasMore = (long)offset + limit < (script?.Length ?? 0), truncated, expressions = items };
+            offset, limit, count = items.Count, total = script?.Length ?? 0, hasMore = nextOffset < (script?.Length ?? 0),
+            nextOffset, truncated, expressions = items };
     }
 
-    private static object? SerializeExpression(UAsset asset, KismetExpression expression, ref int remaining, ref bool truncated)
+    private static object? SerializeExpression(UAsset asset, KismetExpression expression, int itemBudget, ref int remaining, out string? omitted)
     {
-        if (remaining <= 0) { truncated = true; return null; }
+        omitted = null;
+        if (remaining <= 0) { omitted = "page budget"; return null; }
         try
         {
             // UAssetAPI's serializer handles its own names, package indices and nested expression types.
             var json = asset.SerializeJsonObject(expression);
-            if (json.Length > 8192 || json.Length > remaining) { truncated = true; return null; }
+            if (json.Length > ScriptPageBudget)
+            {
+                omitted = "Use read_asset_document with documentPointer.";
+                return null;
+            }
             using var document = JsonDocument.Parse(json);
-            remaining -= json.Length;
+            var encodedLength = JsonSerializer.Serialize(document.RootElement).Length;
+            if (encodedLength > itemBudget)
+            {
+                omitted = encodedLength <= ScriptPageBudget ? "Retry at this index with limit=1." : "Use read_asset_document with documentPointer.";
+                return null;
+            }
+            if (encodedLength > remaining) { omitted = "page budget"; return null; }
+            remaining -= encodedLength;
             return document.RootElement.Clone();
         }
         catch (Exception ex) when (ex is Newtonsoft.Json.JsonException or JsonException or InvalidOperationException)
         {
-            truncated = true;
+            omitted = "unsupported native expression";
             return null;
         }
     }

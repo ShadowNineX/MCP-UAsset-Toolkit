@@ -5,6 +5,7 @@ MCP.UAssetToolkit.slnx
 src/MCP.UAssetToolkit/
   Program.cs                 Stdio transport, process defaults and MCP registration
   Core/
+    AnalysisRegistration.cs  Dependency injection for read-only analysis services
     Assets/                  Asset sessions, editing, inspection, and asset models
     Archives/                CUE4Parse sessions, extraction, and pak creation
     Engine/                  Default Unreal Engine version
@@ -34,6 +35,10 @@ UAssetAPI/                    Pinned upstream submodule
 `Program.cs` uses the MCP SDK's stdio transport. The client owns the process and closes stdin to stop it. Tool diagnostics go to stderr. There is no HTTP listener. `Tools/` owns MCP method metadata, user-facing validation, and JSON responses. `Core/` owns reusable asset, archive, mapping, and process operations, together with their state and input models. Add code beside the feature it belongs to.
 
 UAssetAPI remains the asset mutation and save implementation. CUE4Parse owns archive discovery, browsing, and extraction. Retoc runs as an optional external executable for IoStore operations.
+
+`AddToolkitAnalysis()` registers the analysis services and session lookup delegates with Microsoft.Extensions.DependencyInjection. Pass the same provider to tool discovery and invocation so injected parameters stay out of public MCP schemas. Each request resolves the active session under the existing operation lock. The Kismet query uses `ForExport(...).Filter(...).Page(...)`. Resolved symbol caches live for a single request to avoid stale results after edits or engine switches. Archive file and package indexes belong to a mounted session and are invalidated when key submission can change its files.
+
+The xUnit stdio suite discovers every page of tools and invokes every registered tool. It checks explicit success and rejection cases, then follows multi-call editing, UE5 bytecode and material workflows. Keep that inventory in sync with discovery and the generated catalog.
 
 The toolkit embeds the Markdown in [skills/uasset-toolkit](../skills/uasset-toolkit/SKILL.md) as assembly resources. `WorkflowGuides` removes the skill metadata and converts relative reference links to MCP resource URIs. The prompts, Markdown resources, and `get_workflow_guide` share that text. The release script includes the original files for clients that discover local skills. The stdio test checks all three interfaces and exercises version recovery on an unversioned package.
 

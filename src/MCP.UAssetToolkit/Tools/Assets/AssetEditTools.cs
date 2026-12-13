@@ -104,6 +104,10 @@ public static class AssetEditTools
                 return ToolHelpers.FormatError($"Import index {importIndex} is out of range (1-{asset.Imports.Count})");
             }
 
+            ExportEditingService.ValidateOuter(asset, -importIndex, outerIndex);
+            if (objectName is not null) ArgumentException.ThrowIfNullOrWhiteSpace(objectName);
+            if (className is not null) ArgumentException.ThrowIfNullOrWhiteSpace(className);
+            if (classPackage is not null) ArgumentException.ThrowIfNullOrWhiteSpace(classPackage);
             var import = asset.Imports[importIndex - 1];
             var changes = new List<string>();
 
@@ -131,7 +135,7 @@ public static class AssetEditTools
                 changes.Add($"OuterIndex: {outerIndex.Value}");
             }
 
-            AssetSessionService.MarkDirty(filePath);
+            if (changes.Count > 0) AssetSessionService.MarkDirty(filePath);
 
             return ToolHelpers.FormatSuccess(new
             {
@@ -157,6 +161,7 @@ public static class AssetEditTools
                 return ToolHelpers.FormatError($"Import index {importIndex} is out of range (1-{asset.Imports.Count})");
             }
 
+            AssetDependencyService.EnsureRemovalSafe(asset, -importIndex);
             asset.Imports.RemoveAt(importIndex - 1);
             AssetSessionService.MarkDirty(filePath);
 
@@ -197,7 +202,9 @@ public static class AssetEditTools
                 return ToolHelpers.FormatError($"Export index {exportIndex} is out of range (1-{asset.Exports.Count})");
             }
 
+            AssetDependencyService.EnsureRemovalSafe(asset, exportIndex);
             asset.Exports.RemoveAt(exportIndex - 1);
+            if (asset.DependsMap?.Count >= exportIndex) asset.DependsMap.RemoveAt(exportIndex - 1);
             AssetSessionService.MarkDirty(filePath);
 
             return ToolHelpers.FormatSuccess(new { exportIndex, remainingCount = asset.Exports.Count }, $"Export {exportIndex} removed");

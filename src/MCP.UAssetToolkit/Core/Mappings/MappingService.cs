@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using UAssetAPI;
 using UAssetAPI.Unversioned;
 
 namespace MCP_UAsset_Toolkit.Source.Services;
@@ -40,7 +41,15 @@ public static class MappingService
             {
                 throw new FileNotFoundException($"Mappings file not found at '{p}'");
             }
-            return new Usmap(p);
+            if (!p.EndsWith(".usmap", StringComparison.OrdinalIgnoreCase)) return new Usmap(p);
+
+            // Usmap(path) opens the file exclusively. Other MCP processes or CUE4Parse
+            // may legitimately be reading the same mapping at the same time.
+            var mappings = new Usmap { FilePath = p };
+            using var stream = File.OpenRead(p);
+            using var reader = new UsmapBinaryReader(stream, mappings);
+            mappings.ReadUSMAP(reader);
+            return mappings;
         });
     }
 

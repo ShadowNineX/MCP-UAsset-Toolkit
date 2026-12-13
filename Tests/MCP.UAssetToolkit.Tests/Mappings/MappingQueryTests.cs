@@ -15,6 +15,18 @@ public sealed class MappingQueryTests : IDisposable
     public void Dispose() => MappingService.ClearMappings();
 
     [Fact]
+    public void UsmapOpensWhileAnotherProcessHasReadAccess()
+    {
+        MappingService.ClearMappings();
+        using var shared = File.OpenRead(FixturePath);
+        var mappings = MappingService.GetOrLoadMappings(FixturePath);
+        Assert.Equal(FixturePath, mappings.FilePath);
+        Assert.NotEmpty(mappings.EnumMap);
+        Assert.Same(mappings, MappingService.GetOrLoadMappings(FixturePath));
+        Assert.True(shared.CanRead);
+    }
+
+    [Fact]
     public async Task ListMappingEnumsAsync_SearchesRepresentativeFixtureEnumWithPagination()
     {
         var all = MappingQueryService.ListEnums(mappingsPath: FixturePath, limit: 1000);

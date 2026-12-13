@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using MCP_UAsset_Toolkit.Source.Models;
 
@@ -11,9 +12,11 @@ public static class RetocService
     public const string ReleasesUrl = "https://github.com/trumank/retoc/releases"; // sonda-ignore: cs/hardcoded-uri
     private const string ToLegacyAction = "to-legacy";
     private const string ToZenAction = "to-zen";
+    private const string ListAction = "list";
+    private const string UtocExtension = ".utoc";
     private const int OutputLimit = 64 * 1024;
     private static readonly TimeSpan StopWaitTimeout = TimeSpan.FromSeconds(5);
-    private static readonly HashSet<string> InspectActions = new(StringComparer.Ordinal) { "info", "list", "verify" };
+    private static readonly HashSet<string> InspectActions = new(StringComparer.Ordinal) { "info", ListAction, "verify" };
     private static readonly HashSet<string> HeaderVersions = new(StringComparer.Ordinal)
     {
         "PreInitial", "Initial", "LocalizedPackages", "OptionalSegmentPackages", "NoExportInfo", "SoftPackageReferences", "SoftPackageReferencesOffset"
@@ -34,17 +37,46 @@ public static class RetocService
     {
         var normalizedAction = RequireInspectAction(action);
         ValidateForOperation(normalizedAction, options);
-        var input = RequireFile(utocPath, ".utoc");
+        var input = RequireFile(utocPath, UtocExtension);
         var arguments = BuildArguments(options, normalizedAction, input);
-        if (normalizedAction == "list") AddListOptions(arguments, options);
+        if (normalizedAction == ListAction) AddListOptions(arguments, options);
         return RunAsync(options?.RetocPath, arguments, options?.AesKey, ValidateTimeout(options), cancellationToken);
+    }
+
+    public static async Task<RetocSearchResult> SearchEntriesAsync(string utocPath, string? query = null, long offset = 0, int limit = 25,
+        RetocOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        ValidateForOperation(ListAction, options);
+        if (!string.IsNullOrWhiteSpace(options?.AesKey))
+            throw new ArgumentException("AES keys are not supported by this streaming search. Use inspect_iostore with action=list for encrypted inputs.");
+        if (options is { ListAll: true } or { ListHash: true } or { ListPackage: true } or { ListSize: true } or { ListStore: true })
+            throw new ArgumentException("This tool lists paths only. Other retoc list display options are not supported.");
+        if (offset < 0) throw new ArgumentOutOfRangeException(nameof(offset), "Offset must be zero or greater.");
+        if (limit is < 1 or > 100) throw new ArgumentOutOfRangeException(nameof(limit), "Limit must be between 1 and 100.");
+        if (query?.Length > 1024) throw new ArgumentOutOfRangeException(nameof(query), "Query cannot exceed 1024 characters.");
+        var input = RequireFile(utocPath, UtocExtension);
+        var arguments = BuildArguments(options, ListAction, input);
+        arguments.Add("--path");
+        RetocSearchResult? page = null;
+        var result = await RunCoreAsync(options?.RetocPath, arguments, null, ValidateTimeout(options), cancellationToken, null,
+            async reader =>
+            {
+                page = await ReadEntryPageAsync(reader, query, offset, limit);
+                return string.Empty;
+            });
+        if (result.LaunchFailed)
+            throw new InvalidOperationException($"retoc could not start. Download it from {ReleasesUrl}. {result.StandardError}");
+        if (result.TimedOut) throw new TimeoutException("retoc list exceeded its configured timeout.");
+        if (result.ExitCode != 0) throw new InvalidOperationException($"retoc list failed with exit code {result.ExitCode}. {result.StandardError}");
+        return page ?? throw new InvalidOperationException("retoc list returned an invalid page.");
     }
 
     public static async Task<RetocConversionResult> ConvertToLegacyAsync(string inputPath, string outputPakPath, RetocOptions? options, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         ValidateForOperation(ToLegacyAction, options);
-        var input = RequireInput(inputPath, ".utoc");
+        var input = RequireInput(inputPath, UtocExtension);
         var output = RequireOutput(outputPakPath, ".pak", "outputPakPath");
         EnsureDoesNotOverlapInput(input, output);
         cancellationToken.ThrowIfCancellationRequested();
@@ -84,7 +116,7 @@ public static class RetocService
         cancellationToken.ThrowIfCancellationRequested();
         ValidateForOperation(ToZenAction, options);
         var input = RequireInput(inputPath, ".pak");
-        var outputUtoc = RequireOutput(outputUtocPath, ".utoc", "outputUtocPath");
+        var outputUtoc = RequireOutput(outputUtocPath, UtocExtension, "outputUtocPath");
         var version = RequireEngineVersion(engineVersion);
         EnsureDoesNotOverlapInput(input, outputUtoc);
         var outputUcas = Path.ChangeExtension(outputUtoc, ".ucas");
@@ -140,7 +172,7 @@ public static class RetocService
     internal static Task<RetocCommandResult> RunInDirectoryAsync(string? retocPath, IReadOnlyList<string> arguments, string? aesKey, int timeoutSeconds, CancellationToken cancellationToken, string workingDirectory) =>
         RunCoreAsync(retocPath, arguments, aesKey, timeoutSeconds, cancellationToken, workingDirectory);
 
-    private static async Task<RetocCommandResult> RunCoreAsync(string? retocPath, IReadOnlyList<string> arguments, string? aesKey, int timeoutSeconds, CancellationToken cancellationToken, string? workingDirectory)
+    private static async Task<RetocCommandResult> RunCoreAsync(string? retocPath, IReadOnlyList<string> arguments, string? aesKey, int timeoutSeconds, CancellationToken cancellationToken, string? workingDirectory, Func<StreamReader, Task<string>>? outputReader = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var executable = ResolveExecutable(retocPath);
@@ -153,7 +185,7 @@ public static class RetocService
         catch (Exception ex) { return RetocCommandResult.LaunchFailure(executable, Redact(ex.Message, aesKey)); }
 
         // Keep draining after cancellation so a killed process cannot leave a redirected pipe unread.
-        var stdoutTask = ReadCappedAsync(process.StandardOutput, CancellationToken.None);
+        var stdoutTask = outputReader is null ? ReadCappedAsync(process.StandardOutput, CancellationToken.None) : outputReader(process.StandardOutput);
         var stderrTask = ReadCappedAsync(process.StandardError, CancellationToken.None);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(timeoutSeconds));
         using var combined = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
@@ -242,6 +274,69 @@ public static class RetocService
             if (remaining > 0) output.Append(buffer, 0, Math.Min(read, remaining));
         }
         return truncated ? output.Append("\n[output truncated]").ToString() : output.ToString();
+    }
+
+    internal static async Task<RetocSearchResult> ReadEntryPageAsync(StreamReader reader, string? query, long offset, int limit)
+    {
+        var page = new EntryPageCollector(query, offset, limit);
+        var buffer = new char[4096];
+        while (true)
+        {
+            var read = await reader.ReadAsync(buffer.AsMemory(0, buffer.Length), CancellationToken.None);
+            if (read == 0) break;
+            for (var index = 0; index < read; index++) page.Add(buffer[index]);
+        }
+        return page.Finish();
+    }
+
+    private sealed class EntryPageCollector(string? query, long offset, int limit)
+    {
+        private const int MaxLineCharacters = 4096;
+        private const int MaxPageCharacters = 48 * 1024;
+        private readonly StringBuilder line = new();
+        private readonly List<string> entries = new(limit);
+        private long matchingCount;
+        private long oversizedLineCount;
+        private int pageCharacters;
+        private bool oversized;
+        private bool pageFull;
+
+        public void Add(char ch)
+        {
+            if (ch == '\n') { CompleteLine(); return; }
+            if (oversized) return;
+            if (line.Length >= MaxLineCharacters && !(line.Length == MaxLineCharacters && ch == '\r'))
+            { oversized = true; line.Clear(); }
+            else line.Append(ch);
+        }
+
+        public RetocSearchResult Finish()
+        {
+            if (line.Length != 0 || oversized) CompleteLine();
+            var nextOffset = offset > long.MaxValue - entries.Count ? long.MaxValue : offset + entries.Count;
+            return new RetocSearchResult(entries, entries.Count, matchingCount, offset, limit,
+                nextOffset < matchingCount, nextOffset, oversizedLineCount, MaxLineCharacters, pageFull);
+        }
+
+        private void CompleteLine()
+        {
+            if (oversized) oversizedLineCount++;
+            else AddMatchingLine(line.ToString().TrimEnd('\r'));
+            line.Clear();
+            oversized = false;
+        }
+
+        private void AddMatchingLine(string text)
+        {
+            if (text.Length == 0 || !string.IsNullOrEmpty(query) && !text.Contains(query, StringComparison.OrdinalIgnoreCase)) return;
+            if (matchingCount >= offset && entries.Count < limit && !pageFull)
+            {
+                var characters = JsonSerializer.Serialize(text).Length;
+                if (pageCharacters + characters > MaxPageCharacters) pageFull = true;
+                else { entries.Add(text); pageCharacters += characters; }
+            }
+            matchingCount++;
+        }
     }
 
     private static string ResolveExecutable(string? retocPath)
@@ -340,7 +435,7 @@ public static class RetocService
         ValidateOptions(options);
         if (options is null) return;
         var hasListOptions = options.ListAll || options.ListHash || options.ListPackage || options.ListSize || options.ListPath || options.ListStore;
-        if (hasListOptions && action != "list") throw new ArgumentException("List display options are only supported for inspect_iostore action=list.");
+        if (hasListOptions && action != ListAction) throw new ArgumentException("List display options are only supported for inspect_iostore action=list.");
         var hasLegacyOnlyOptions = options.NoAssets || options.NoShaders || options.NoScriptObjects || options.NoCompressShaders || options.DryRun || !string.IsNullOrWhiteSpace(options.LegacyEngineVersion);
         if (hasLegacyOnlyOptions && action != ToLegacyAction) throw new ArgumentException("Legacy conversion options are only supported by convert_to_legacy.");
         if (options.Filters?.Count > 0 && action is not ToLegacyAction and not ToZenAction) throw new ArgumentException("Filters are only supported by conversion tools.");
@@ -402,3 +497,15 @@ public sealed record RetocCommandResult(
 public sealed record RetocConversionResult(
     [property: JsonPropertyName("command")] RetocCommandResult Command,
     [property: JsonPropertyName("outputPaths")] IReadOnlyList<string> OutputPaths);
+
+public sealed record RetocSearchResult(
+    [property: JsonPropertyName("entries")] IReadOnlyList<string> Entries,
+    [property: JsonPropertyName("count")] int Count,
+    [property: JsonPropertyName("totalCount")] long TotalCount,
+    [property: JsonPropertyName("offset")] long Offset,
+    [property: JsonPropertyName("limit")] int Limit,
+    [property: JsonPropertyName("hasMore")] bool HasMore,
+    [property: JsonPropertyName("nextOffset")] long NextOffset,
+    [property: JsonPropertyName("oversizedLineCount")] long OversizedLineCount,
+    [property: JsonPropertyName("maxLineCharacters")] int MaxLineCharacters,
+    [property: JsonPropertyName("responseLimitReached")] bool ResponseLimitReached);

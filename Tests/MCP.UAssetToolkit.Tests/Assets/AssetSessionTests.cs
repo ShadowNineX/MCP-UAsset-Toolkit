@@ -237,6 +237,77 @@ public sealed class AssetSessionTests : IDisposable
     }
 
     [Fact]
+    public async Task InvalidStructureEditsLeaveTheNameTableAndSessionUntouched()
+    {
+        const string unusedName = "UnusedName";
+        var session = LoadFixture();
+        var before = UAssetContext.Serialize(session.Asset);
+        foreach (var response in new[]
+        {
+            await AssetStructureTools.AddExportAsync(AssetPath, unusedName, exportType: "MistypedClass"),
+            await AssetStructureTools.AddExportAsync(AssetPath, unusedName, classIndex: int.MinValue),
+            await AssetStructureTools.AddImportAsync(AssetPath, "Package", "Class", int.MaxValue, unusedName),
+            await AssetEditTools.EditImportAsync(AssetPath, 1, objectName: unusedName, outerIndex: -1),
+            await AssetEditTools.EditExportInfoAsync(AssetPath, 1, new ExportInfoUpdate { ObjectName = unusedName, OuterIndex = 1 })
+        })
+        {
+            using var error = JsonDocument.Parse(response);
+            Assert.False(error.RootElement.GetProperty(SuccessProperty).GetBoolean(), response);
+        }
+        Assert.False(session.IsDirty);
+        Assert.Equal(before, UAssetContext.Serialize(session.Asset));
+    }
+
+    [Fact]
+    public async Task RemovingAnEntryProtectsLaterReferencesAndMaintainsTheDependencyMap()
+    {
+        var asset = new UAsset { Imports = [], Exports = [], DependsMap = [[], [1]] };
+        asset.Imports.Add(new Import());
+        asset.Imports.Add(new Import());
+        asset.Exports.Add(new RawExport { ClassIndex = new(-2) });
+        asset.Exports.Add(new RawExport { OuterIndex = new(1) });
+        var session = AssetSessionService.RegisterSession(AssetPath, asset);
+        using var import = JsonDocument.Parse(await AssetEditTools.RemoveImportAsync(AssetPath, 1));
+        using var export = JsonDocument.Parse(await AssetEditTools.RemoveExportAsync(AssetPath, 1));
+        Assert.False(import.RootElement.GetProperty(SuccessProperty).GetBoolean());
+        Assert.False(export.RootElement.GetProperty(SuccessProperty).GetBoolean());
+        Assert.False(session.IsDirty);
+        Assert.Equal(2, asset.Imports.Count);
+        Assert.Equal(2, asset.Exports.Count);
+        using var tail = JsonDocument.Parse(await AssetEditTools.RemoveExportAsync(AssetPath, 2));
+        Assert.True(tail.RootElement.GetProperty(SuccessProperty).GetBoolean(), tail.RootElement.ToString());
+        Assert.Single(asset.Exports);
+        Assert.Empty(Assert.Single(asset.DependsMap));
+        Assert.True(session.IsDirty);
+    }
+
+    [Theory]
+    [InlineData("""{"Exports":[{"$type":"Unexpected.Type, Other"}]}""")]
+    [InlineData("""{"Exports":[{"$type":null}]}""")]
+    [InlineData("""{"Exports":[],"Exports":[]}""")]
+    public async Task InvalidImportMetadataFailsBeforeRegisteringOrWriting(string json)
+    {
+        using var response = JsonDocument.Parse(await AssetJsonTools.ImportAssetFromJsonAsync(json, AssetPath));
+        Assert.False(response.RootElement.GetProperty(SuccessProperty).GetBoolean());
+        Assert.False(File.Exists(AssetPath));
+        Assert.Null(AssetSessionService.GetSession(AssetPath));
+    }
+
+    [Theory]
+    [InlineData("TestMaterial.uasset", EngineVersion.VER_UE4_27, null)]
+    [InlineData("Boomerang.uasset", EngineVersion.VER_UE5_1, "Clay.usmap")]
+    public void MetadataValidationAcceptsEditorAndCookedAssetTypes(string file, EngineVersion engine, string? mappings)
+    {
+        var root = Path.Combine(AppContext.BaseDirectory, "Fixtures");
+        var session = AssetSessionService.GetOrLoadSession(Path.Combine(root, file), engine,
+            mappingsPath: mappings is null ? null : Path.Combine(root, mappings));
+        var json = UAssetContext.Serialize(session.Asset);
+        Assert.Contains("\"$type\"", json);
+        AssetJsonMetadata.Validate(json);
+        Assert.False(session.IsDirty);
+    }
+
+    [Fact]
     public async Task JsonImportWithoutSavingCanBeEditedAndSavedToNewPath()
     {
         var source = LoadFixture();

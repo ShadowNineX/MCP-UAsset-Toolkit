@@ -341,6 +341,10 @@ public class RetocWorkflowTests
             var extracted = Path.Combine(root, ChunkFileName);
 
             await RetocWorkflowService.PackRawAsync(raw, utoc, options, TestContext.Current.CancellationToken);
+            var search = await RetocService.SearchEntriesAsync(utoc, chunkId, options: options, cancellationToken: TestContext.Current.CancellationToken);
+            Assert.Equal(1, search.TotalCount);
+            Assert.Contains(chunkId, Assert.Single(search.Entries), StringComparison.OrdinalIgnoreCase);
+            Assert.False(search.HasMore);
             await RetocWorkflowService.UnpackRawAsync(utoc, unpacked, options, TestContext.Current.CancellationToken);
             await RetocWorkflowService.GetChunkAsync(utoc, chunkId, extracted, options, TestContext.Current.CancellationToken);
             var manifestError = await Assert.ThrowsAsync<InvalidOperationException>(() => RetocWorkflowService.ExtractManifestAsync(utoc, options, TestContext.Current.CancellationToken));

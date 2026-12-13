@@ -1,6 +1,6 @@
 # MCP tool catalog
 
-The stdio executable exposes **121 tools**, five resources, and three prompts. This catalog comes from live MCP discovery. Schema tests require every discovered tool to appear exactly once. See [built-in guides](CAPABILITIES.md#built-in-guides) for the prompt names, resource URIs, and optional Codex skill.
+The stdio executable exposes **126 tools**, five resources, and three prompts. This catalog comes from live MCP discovery. Schema tests require every discovered tool to appear exactly once. See [built-in guides](CAPABILITIES.md#built-in-guides) for the prompt names, resource URIs, and optional Codex skill.
 
 Required inputs are listed below. Optional inputs, defaults, descriptions, and typed objects are provided by each tool's MCP input schema. Asset edits stay in memory until `save_asset` is called unless a tool explicitly writes a new output file.
 
@@ -38,6 +38,7 @@ Required inputs are listed below. Optional inputs, defaults, descriptions, and t
 | `get_archive_file_info` | `sessionId`, `virtualPath` | Get virtual-file metadata including size, compression, encryption, package state, and source container metadata when available. |
 | `get_archive_localization_info` | `sessionId` | Get the archive provider's current culture, available cultures and loaded localization namespace count. |
 | `get_archive_localized_string` | `sessionId`, `namespaceName`, `key` | Look up a key in localization data already loaded by an archive provider; return the supplied fallback when missing. |
+| `get_archive_material_expressions` | `sessionId`, `virtualPath`, `objectName` | Inspect cached material parameters, GUIDs and local instance overrides, or directly owned graph exports. Choose kind parameters or nodes. Filter by name with query. Follow nextOffset while hasMore. Cooked packages may omit graph data. Limit 1 to 100. |
 | `get_archive_package_details` | `sessionId`, `virtualPath` | Get package format, import and export counts, name count, and loading status for one mounted Unreal package. |
 | `get_archive_read_options` | `sessionId` | Get the current CUE4Parse read flags for one archive session. |
 | `get_asset_dependencies` | `filePath` | List resolved package dependencies from asset headers, dependency maps, export serialization order lists, and package references. |
@@ -55,13 +56,14 @@ Required inputs are listed below. Optional inputs, defaults, descriptions, and t
 | `get_gatherable_text_data` | `filePath` | Get gatherable text localization data stored in the asset |
 | `get_general_info` | `filePath` | Get general information about a .uasset file |
 | `get_iostore_chunk` | `inputPath`, `chunkId`, `outputPath` | Extract one 24-hex-character IoStore chunk ID to a new output file. Existing output files are refused and output is staged before publication. |
-| `get_kismet_expressions` | `filePath`, `exportIndex` | Inspect a bounded page of parsed Kismet expressions in a struct, class or function export. Export index is 1-based and expression offset is 0-based. Includes bounded native structured JSON; oversized or unsupported values are identified as omitted. |
+| `get_kismet_expressions` | `filePath`, `exportIndex` | Inspect top-level Kismet expressions. Export index is 1-based, offset is 0-based. Set includeNative=false for compact summaries. Follow nextOffset while hasMore. Retry an omitted item at its index with limit=1 for the full page budget. Use get_kismet_links to search nested references. |
+| `get_kismet_links` | `filePath`, `exportIndex` | Find nested Blueprint references by receiver, member, owner or token. Choose kind all, context, call, property, delegate, object or jump. Export index is 1-based. Follow nextOffset while hasMore. Use expressionIndex as get_kismet_expressions offset. skipBytes is a null-context bytecode skip. |
 | `get_mapping_diagnostics` | `` | Get mapping parser diagnostics, optionally for an explicit mappings file. |
 | `get_mapping_enum` | `enumName` | Inspect a mapping enum and its numeric values with pagination. Supply mappingsPath or use the global mappings. |
 | `get_mapping_schema` | `schemaName` | Inspect a mapping schema and its inherited property layout, including type details for arrays, maps, structs and enums. |
 | `get_mappings_info` | `` | Get information about currently loaded property mappings |
 | `get_media_export_options` | `` | List available media conversion modes, texture platforms, mesh formats and export settings. Availability depends on the selected object and its cooked payloads. |
-| `get_name_map` | `filePath` | Get the name map (string table) from a .uasset file |
+| `get_name_map` | `filePath` | Get the name map (string table) from a .uasset file. For large assets use search_name_map with an empty query and pagination. |
 | `get_package_versions` | `filePath` | Inspect package object versions and UAssetAPI's estimated engine version. The estimate may be ambiguous, especially for unversioned assets. |
 | `get_soft_object_paths` | `filePath` | Get list of soft object paths stored in the asset header |
 | `get_supported_engine_versions` | `` | Get list of all supported Unreal Engine versions |
@@ -73,23 +75,23 @@ Required inputs are listed below. Optional inputs, defaults, descriptions, and t
 | `inspect_iostore` | `utocPath` | Run exactly one read-only retoc IoStore inspection action: info, list, or verify. Requires a .utoc input path. |
 | `list_active_sessions` | `` | List all currently active in-memory asset sessions and dirty states |
 | `list_archive_files` | `sessionId` | List or search mounted virtual files. Results are paginated; limit defaults to 100 and is at most 1000. |
-| `list_archive_games` | `` | List supported CUE4Parse game and engine version identifiers, optionally filtered by name. Results are paginated. |
+| `list_archive_games` | `` | List CUE4Parse game and engine version identifiers, optionally filtered by name. If a title has no profile, use its known engine version. Results are paginated. |
 | `list_archive_languages` | `` | List CUE4Parse language identifiers supported by the installed provider. |
 | `list_archive_objects` | `sessionId`, `virtualPath` | List object name and type metadata in one Unreal package. Results are paginated; limit defaults to 100 and is at most 1000. |
 | `list_archive_package_imports` | `sessionId`, `virtualPath` | List Unreal package imports. Legacy imports include class and outer metadata; IoStore imports include their encoded object index and type. Results are paginated. |
-| `list_archive_package_names` | `sessionId`, `virtualPath` | List an Unreal package's name map with zero-based indices. Results are paginated. |
+| `list_archive_package_names` | `sessionId`, `virtualPath` | List a package's zero-based name map or enumerate package paths under a mounted directory such as / or /Game. query filters directory package paths. Results are paginated. |
 | `list_archive_sessions` | `` | List active CUE4Parse archive sessions, including mounted and unmounted archive metadata and required key GUIDs. AES key values are never returned. |
 | `list_custom_versions` | `filePath` | List all custom versions in a .uasset file |
 | `list_data_table_rows` | `filePath`, `exportIndex` | List DataTable rows by exact export index, with optional case-insensitive name search and pagination. |
 | `list_default_custom_versions` | `engineVersion` | List or search UAssetAPI's default custom versions for an engine version such as 5.4 or VER_UE5_4. Offset is 0-based; limit is 1 to 100. |
-| `list_exports` | `filePath` | List all exports in a .uasset file |
-| `list_imports` | `filePath` | List all imports in a .uasset file |
+| `list_exports` | `filePath` | List all exports in a .uasset file. For large assets use search_exports with an empty query and pagination. |
+| `list_imports` | `filePath` | List all imports in a .uasset file. For large assets use search_imports with an empty query and pagination. |
 | `list_loaded_mappings` | `` | List cached mapping file paths with pagination; indicates the current global mapping. |
 | `list_mapping_enums` | `` | Search mapping enums by name with pagination. Supply mappingsPath or use the global mappings. |
 | `list_mapping_schemas` | `` | Search loaded mapping schema names with pagination. Supply mappingsPath or use the global mappings. |
 | `load_archive_localization` | `sessionId`, `language` | Load a named CUE4Parse language from mounted localization resources into an archive session. Resource count and total size are bounded. |
 | `load_mappings` | `mappingsFilePath` | Load a .usmap or .jmap/.jmap.gz unversioned property mapping file globally |
-| `open_archive_session` | `directory`, `game` | Open an Unreal archive or loose-package directory with CUE4Parse. game must be a CUE4Parse EGame value such as GAME_UE4_27. |
+| `open_archive_session` | `directory`, `game` | Open an Unreal archive or loose-package directory with CUE4Parse. Supply an engine version such as 4.27 or a profile from list_archive_games. |
 | `open_asset` | `filePath` | Check get_engine_version first or pass options.engineVersion. Load an asset with mappings, selective export parsing, .uexp handling, flags and struct overrides. Existing sessions are reused unless forceReload=true. To change only the version, use set_engine_version with filePath. |
 | `pack_iostore_raw` | `inputDirectory`, `outputUtocPath` | Pack a directory of raw IoStore chunks into new .utoc and .ucas files. Existing outputs are refused and output is staged before publication. |
 | `patch_asset_document` | `filePath`, `pointer`, `operation` | Atomically replace, add, or remove an UAssetAPI JSON member or array entry using an RFC 6901 JSON pointer. valueJson is required except for remove. |
@@ -97,7 +99,7 @@ Required inputs are listed below. Optional inputs, defaults, descriptions, and t
 | `patch_mappings_version` | `mappingsPath`, `outputPath`, `engineVersion` | Copy a .usmap and patch the copy with an Unreal engine version. The source is preserved; output must be a new file. |
 | `print_script_objects` | `utocPath` | Print script objects from a .utoc IoStore container. This is read-only. |
 | `read_archive_file_bytes` | `sessionId`, `virtualPath` | Read a page of a virtual file as base64. The source file must be at most 4 MiB; each page is at most 262144 bytes. |
-| `read_archive_object` | `sessionId`, `virtualPath`, `objectName` | Read one exactly named object from an Unreal package as bounded JSON. virtualPath and objectName are exact selections; maxJsonCharacters is at most 10000000. |
+| `read_archive_object` | `sessionId`, `virtualPath`, `objectName` | Read one exactly named object from an Unreal package as bounded JSON. Optionally select an RFC 6901 JSON pointer. maxJsonCharacters is at most 10000000. |
 | `read_asset` | `filePath` | Read and parse a .uasset file to access its structure |
 | `read_asset_document` | `filePath` | Read any UAssetAPI JSON subtree using an RFC 6901 JSON pointer. Use an empty pointer for the whole asset. |
 | `read_package_exports` | `sessionId`, `virtualPath` | Read parsed package exports as JSON strings. Results are paginated and bounded by maxJsonCharacters (at most 10000000). |
@@ -112,10 +114,13 @@ Required inputs are listed below. Optional inputs, defaults, descriptions, and t
 | `resolve_archive_path` | `sessionId`, `virtualPath` | Resolve a CUE4Parse virtual path against an open archive session and report its normalized and mounted paths. |
 | `retoc_status` | `` | Check whether the optional retoc CLI is available and report its version. retoc is not downloaded or installed by this tool. |
 | `save_asset` | `filePath` | Save a modified .uasset file in active session to disk |
+| `search_archive_object` | `sessionId`, `virtualPath`, `objectName`, `query` | Search one exactly named archive object's JSON leaves by case-insensitive query. Results contain JSON pointers and bounded value previews. Follow nextOffset while hasMore. Use read_archive_object with pointer to inspect a match. |
 | `search_asset_document` | `filePath` | Search JSON document leaf paths and values in the current asset session, using an optional RFC 6901 subtree pointer. Results are paginated; long paths and values are truncated. |
 | `search_custom_versions` | `filePath` | List or search a loaded asset's custom versions by friendly name or GUID. Offset is 0-based; limit is 1 to 100. |
 | `search_exports` | `filePath`, `query` | Search exports by object name or class name |
 | `search_imports` | `filePath`, `query` | Search imports by object name, class name, or class package |
+| `search_iostore_entries` | `utocPath` | Stream and page nonempty raw output lines from retoc list --path for an unencrypted .utoc. query is a case-insensitive substring. Oversized lines are counted and skipped. For AES inputs use inspect_iostore action=list. |
+| `search_kismet_references` | `filePath`, `query` | Find a symbol or token across all parsed Blueprint functions in one asset. Returns exportIndex and expressionIndex for follow-up. Set kind as in get_kismet_links. Raw or partial scripts set incomplete. Follow nextOffset while hasMore. Limit 1 to 100. |
 | `search_mapping_properties` | `schemaName` | Search a mapping schema's own and inherited properties, optionally including available default values. Results are paginated and long defaults are truncated. |
 | `search_name_map` | `filePath`, `query` | Search the name map by substring or regular expression |
 | `set_asset_registry_tag` | `filePath`, `recordIndex`, `tagKey`, `tagValue` | Set or add a searchable asset registry tag on an asset registry record |

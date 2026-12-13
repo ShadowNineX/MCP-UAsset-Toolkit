@@ -61,6 +61,8 @@ The [built-in guides](https://github.com/ShadowNineX/MCP-UAsset-Toolkit/blob/mai
 | Set a default | Use UE 5.4 for assets I open from now on. |
 | Change one file | Reopen `C:\Assets\Items.uasset` with UE 4.27 and keep my default. |
 | Preview a change | Find the `Price` field in the `Potion` row. Show me what would change if I set it to 50. |
+| Trace a Blueprint call | Find every function that calls `RefreshDisplay` and show its receiver and expression index. |
+| Inspect a material | List the stored scalar defaults and local overrides. Check whether the package includes graph nodes. |
 | Export a texture | Find `T_Grass` in `C:\Game\Content\Paks` and export it as a PNG to a new folder. |
 
 **Save before disconnecting.** Asset edits stay in memory until you save them. To preserve the original, ask the assistant to validate the edits and save a copy to a new path. Calling `save_asset` without `outputPath` overwrites the original.

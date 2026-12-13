@@ -2,6 +2,7 @@ using CUE4Parse.FileProvider.Objects;
 using CUE4Parse.UE4.VirtualFileSystem;
 using MCP_UAsset_Toolkit.Source.Models;
 using Newtonsoft.Json;
+using System.Text.Json.Nodes;
 
 namespace MCP_UAsset_Toolkit.Source.Services;
 
@@ -13,22 +14,26 @@ public static class ArchiveQueryService
     private const int DefaultMaxJsonCharacters = 1_000_000;
     private const int MaxJsonCharacters = 10_000_000;
 
-    public static object ReadObject(string sessionId, string virtualPath, string objectName, int maxJsonCharacters = DefaultMaxJsonCharacters)
+    public static object ReadObject(string sessionId, string virtualPath, string objectName, int maxJsonCharacters = DefaultMaxJsonCharacters, string? pointer = null)
     {
         if (string.IsNullOrWhiteSpace(objectName)) throw new ArgumentException("Object name cannot be empty.", nameof(objectName));
         ValidateMaxJsonCharacters(maxJsonCharacters);
+        var tokens = AssetDocumentService.ParsePointer(pointer ?? "");
         var session = ArchiveService.Get(sessionId);
         lock (session.SyncRoot)
         {
             session.ThrowIfDisposed();
             session.LastAccessedAt = DateTime.UtcNow;
             var file = RequirePackageFile(session, virtualPath);
-            var package = session.Provider.LoadPackage(file.Path);
-            if (package.GetExportOrNull(objectName, StringComparison.Ordinal) is null)
-                throw new KeyNotFoundException($"Object '{objectName}' was not found in package '{file.Path}'.");
-            var value = session.Provider.LoadPackageObject(file.Path, objectName)
+            var package = session.Provider.LoadPackage(file);
+            var value = package.GetExportOrNull(objectName, StringComparison.Ordinal)
                 ?? throw new KeyNotFoundException($"Object '{objectName}' was not found in package '{file.Path}'.");
             var json = JsonConvert.SerializeObject(value, Formatting.None);
+            if (tokens.Length > 0)
+            {
+                var root = ParseObjectJson(json);
+                json = AssetDocumentService.Resolve(root, tokens, pointer!)?.ToJsonString() ?? "null";
+            }
             if (json.Length > maxJsonCharacters)
             {
                 return new
@@ -61,6 +66,39 @@ public static class ArchiveQueryService
         }
     }
 
+    public static object SearchObject(string sessionId, string virtualPath, string objectName, string query, int offset = 0, int limit = 25)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(objectName);
+        ArgumentNullException.ThrowIfNull(query);
+        if (query.Length > 256) throw new ArgumentException("Query must not exceed 256 characters.", nameof(query));
+        ValidatePage(offset, limit);
+        var session = ArchiveService.Get(sessionId);
+        lock (session.SyncRoot)
+        {
+            session.ThrowIfDisposed();
+            session.LastAccessedAt = DateTime.UtcNow;
+            var file = RequirePackageFile(session, virtualPath);
+            var package = session.Provider.LoadPackage(file);
+            var value = package.GetExportOrNull(objectName, StringComparison.Ordinal)
+                ?? throw new KeyNotFoundException($"Object '{objectName}' was not found in package '{file.Path}'.");
+            var root = ParseObjectJson(JsonConvert.SerializeObject(value, Formatting.None));
+            var page = AssetDocumentQueryService.SearchDocument(root, query, offset: offset, limit: limit);
+            return new { virtualPath = file.Path, objectName, className = value.ExportType,
+                count = page.Entries.Count, totalCount = page.TotalCount, offset = page.Offset, limit = page.Limit, hasMore = page.HasMore,
+                nextOffset = page.Offset + page.Entries.Count,
+                matches = page.Entries.Select(item => new { pointer = item.Pointer, pointerTruncated = item.PointerTruncated,
+                    value = item.LeftValue, valueTruncated = item.LeftTruncated }).ToArray() };
+        }
+    }
+
+    private static JsonNode ParseObjectJson(string json)
+    {
+        if (json.Length > MaxJsonCharacters)
+            throw new InvalidOperationException("The selected object exceeds 10000000 JSON characters. Extract the package for offline inspection.");
+        return JsonNode.Parse(json, documentOptions: new System.Text.Json.JsonDocumentOptions { MaxDepth = 256 })
+            ?? throw new InvalidOperationException("The selected object did not contain JSON.");
+    }
+
     public static object ListObjects(string sessionId, string virtualPath, int offset = 0, int limit = DefaultLimit)
     {
         ValidatePage(offset, limit);
@@ -70,11 +108,12 @@ public static class ArchiveQueryService
             session.ThrowIfDisposed();
             session.LastAccessedAt = DateTime.UtcNow;
             var file = RequirePackageFile(session, virtualPath);
-            var objects = session.Provider.LoadPackage(file.Path).GetExports()
-                .Select(value => new ObjectMetadata(value.Name, value.ExportType))
-                .ToArray();
-            var page = objects.Skip(offset).Take(limit).Select(value => new { name = value.Name, className = value.ClassName }).ToArray();
-            return new { virtualPath = file.Path, count = page.Length, totalCount = objects.Length, offset, limit, hasMore = offset + page.Length < objects.Length, objects = page };
+            var package = session.Provider.LoadPackage(file);
+            var totalCount = package.ExportsLazy.Length;
+            var page = package.ExportsLazy.Skip(offset).Take(limit)
+                .Select(entry => entry.Value)
+                .Select(value => new { name = value.Name, className = value.ExportType }).ToArray();
+            return new { virtualPath = file.Path, count = page.Length, totalCount, offset, limit, hasMore = offset < totalCount - page.Length, objects = page };
         }
     }
 
@@ -138,11 +177,11 @@ public static class ArchiveQueryService
         useLazyPackageSerialization = session.Provider.UseLazyPackageSerialization
     };
 
-    private static GameFile RequireFile(ArchiveSession session, string virtualPath)
+    internal static GameFile RequireFile(ArchiveSession session, string virtualPath)
     {
         if (string.IsNullOrWhiteSpace(virtualPath)) throw new ArgumentException("Virtual path cannot be empty.", nameof(virtualPath));
-        if (!session.Provider.TryGetGameFile(virtualPath, out var file)) throw new FileNotFoundException($"Virtual file not found: {virtualPath}");
-        return file;
+        if (!ArchivePaths.TryFindFile(session, virtualPath, out var file)) throw new FileNotFoundException($"Virtual file not found: {virtualPath}. Use list_archive_files to find mounted paths.");
+        return file!;
     }
 
     internal static GameFile RequirePackageFile(ArchiveSession session, string virtualPath)
@@ -163,5 +202,4 @@ public static class ArchiveQueryService
         if (maxJsonCharacters is < 1 or > MaxJsonCharacters) throw new ArgumentOutOfRangeException(nameof(maxJsonCharacters), $"maxJsonCharacters must be between 1 and {MaxJsonCharacters}.");
     }
 
-    private sealed record ObjectMetadata(string Name, string ClassName);
 }
